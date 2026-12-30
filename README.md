@@ -119,6 +119,9 @@ mélange. `server/test/` couvre le RNG cryptographique et le mélange du sabot.
 
 ## Déploiement
 
+**Déploiement gratuit recommandé** : VM Oracle Cloud Always Free + tunnel
+Cloudflare, tout-en-un derrière une seule URL — voir [DEPLOY.md](DEPLOY.md).
+
 **Serveur (Railway / Fly.io)** :
 - build : `pnpm --filter @blackjack/server install --prod` puis start `pnpm --filter @blackjack/server start`
 - ou simplement `pnpm install && pnpm --filter @blackjack/server start` à la racine
