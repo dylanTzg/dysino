@@ -1,7 +1,13 @@
 ﻿export function publicLink(log) {
   const clean = log.replace(/\x1b\[[0-9;]*m/g, "");
-  const pattern = /https:\/\/[a-z0-9-]+\.(?:lhr\.life|localhost\.run|localhostrun\.com)(?=[\s/]|$)/i;
-  return clean.match(pattern)?.[0];
+  const pattern =
+    /https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:lhr\.life|localhost\.run|localhostrun\.com|trycloudflare\.com)(?=[\s/]|$)/gi;
+  // Dernière correspondance : l'URL du tunnel est affichée après les bannières
+  // d'accueil, qui peuvent contenir d'autres adresses (ex. admin.localhost.run).
+  const matches = [...clean.matchAll(pattern)]
+    .map((m) => m[0])
+    .filter((url) => !url.includes("admin.localhost.run"));
+  return matches.at(-1);
 }
 
 export async function probe(base, request = fetch) {

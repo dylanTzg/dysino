@@ -8,6 +8,7 @@ import { probe, publicLink } from "./invitation.mjs";
 const origin = "http://127.0.0.1:2567";
 const local = process.argv.includes("--local");
 const alternate = process.argv.includes("--localhost-run");
+const cloudflare = process.argv.includes("--cloudflare");
 let server;
 let tunnel;
 function stop() {
@@ -57,7 +58,7 @@ async function checkLink(link, child) {
     if (Date.now() - start > 45000 && !alternate) {
       return false;
     }
-    if (Date.now() - start > 90000) return false;
+    if (Date.now() - start > (alternate ? 240000 : 90000)) return false;
     await new Promise((resolve) => setTimeout(resolve, 4000));
   }
 }
@@ -98,6 +99,68 @@ async function runtime() {
   }
 }
 
+async function cloudflaredRuntime() {
+  const dir = join(process.env.LOCALAPPDATA, "TheDysino", "cloudflare");
+  const exe = join(dir, "cloudflared.exe");
+  try {
+    await access(exe);
+    return exe;
+  } catch {
+    console.log("Installation de cloudflared (tunnel Cloudflare)…");
+    await mkdir(dir, { recursive: true });
+    const version = "2026.12.2";
+    const response = await fetch(
+      "https://github.com/cloudflare/cloudflared/releases/download/" +
+        version +
+        "/cloudflared-windows-amd64.exe",
+    );
+    const data = Buffer.from(await response.arrayBuffer());
+    if (
+      createHash("sha256").update(data).digest("hex") !==
+      "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264"
+    )
+      throw new Error("Téléchargement de cloudflared invalide.");
+    await writeFile(exe, data);
+    return exe;
+  }
+}
+
+async function startCloudflare() {
+  const child = (tunnel = spawn(
+    await cloudflaredRuntime(),
+    ["tunnel", "--url", origin, "--no-autoupdate"],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  ));
+  const closed = once(child, "close");
+  let log = "";
+  const address = new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), 90000);
+    child.once("close", () => {
+      clearTimeout(timer);
+      resolve(null);
+    });
+    const onData = (chunk) => {
+      log = (log + chunk).slice(-6000);
+      const url = publicLink(log);
+      if (url) {
+        clearTimeout(timer);
+        resolve(url);
+      }
+    };
+    child.stdout.on("data", onData);
+    child.stderr.on("data", onData);
+  });
+  const link = await Promise.race([address, closed.then(() => null)]);
+  if (!link || new URL(link).protocol !== "https:" || !(await checkLink(link, child))) {
+    child.kill();
+    console.error("Aucune adresse vérifiée.", log.slice(-900));
+    return false;
+  }
+  await closed;
+  console.log("Session terminée. Relance le jeu pour obtenir un nouveau lien.");
+  return true;
+}
+
 async function startPinggy() {
   const child = (tunnel = fork("pinggy.cjs", [], { execPath: await runtime() }));
   const closed = once(child, "close");
@@ -131,6 +194,7 @@ if (local) {
   if (!(await checkLink(origin, { exitCode: null, signalCode: null }))) process.exit(1);
 }
 async function share() {
+  if (cloudflare) return startCloudflare();
   if (!alternate) return startPinggy();
   const command = "ssh";
   const args = [
@@ -154,7 +218,7 @@ async function share() {
   const stream = child.stdout;
   let log = "";
   const address = new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), 90000);
+    const timer = setTimeout(() => resolve(null), 240000);
     child.once("close", () => {
       clearTimeout(timer);
       resolve(null);
@@ -182,23 +246,30 @@ async function share() {
 }
 
 if (!local) {
+  const via = cloudflare ? "Cloudflare" : alternate ? "localhost.run" : "Pinggy";
   console.log(
-    "Ouverture via " +
-      (alternate ? "localhost.run" : "Pinggy") +
-      ". Garde cette fenêtre ouverte. Ctrl+C pour arrêter.",
+    "Ouverture via " + via + ". Garde cette fenêtre ouverte. Ctrl+C pour arrêter.",
   );
-  if (!alternate)
+  if (cloudflare)
+    console.log(
+      "Tunnel Cloudflare gratuit, sans compte et sans limite de durée. L'adresse change à chaque lancement.",
+    );
+  if (!alternate && !cloudflare)
     console.log("Session gratuite de 60 minutes. Une page de confirmation peut apparaître.");
   let success = await share();
   if (!success && !alternate) {
-    console.log("Nouvel essai avec une autre adresse Pinggy…");
+    console.log(
+      cloudflare ? "Nouvel essai…" : "Nouvel essai avec une autre adresse Pinggy…",
+    );
     success = await share();
   }
   if (!success) {
     console.error(
       alternate
         ? "Aucun lien vérifié via localhost.run."
-        : "Pinggy indisponible. Tu peux essayer Jouer entre amis - secours.cmd via localhost.run.",
+        : cloudflare
+          ? "Cloudflare indisponible. Tu peux essayer Jouer entre amis.cmd via Pinggy."
+          : "Pinggy indisponible. Tu peux essayer Jouer entre amis - secours.cmd via localhost.run.",
     );
     process.exit(1);
   }

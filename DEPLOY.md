@@ -1,6 +1,13 @@
-# Déploiement gratuit : Oracle Cloud + tunnel Cloudflare
+# Déploiement sur VM : Oracle Cloud + tunnel Cloudflare
 
-Architecture retenue (100 % gratuite, sans compte Cloudflare ni nom de domaine) :
+> **Option sans carte bancaire** : pour jouer sans rien payer ni donner de carte,
+> utilisez le tunnel Cloudflare depuis votre PC — voir « Inviter des amis depuis
+> chez eux » dans le README (`Jouer entre amis - Cloudflare.cmd`). Ce guide-ci
+> décrit l'étape suivante : un serveur allumé 24/7 sur une VM gratuite, qui
+> demande une carte bancaire chez Oracle (vérification d'identité, sans
+> prélèvement sur l'offre Always Free).
+
+Architecture de la VM (gratuite à vie, sans compte Cloudflare ni nom de domaine) :
 
 ```
 Joueurs (navigateur)

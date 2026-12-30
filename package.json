@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "amis": "pnpm build && node amis.mjs",
+    "amis:cloudflare": "pnpm build && node amis.mjs --cloudflare",
     "dev": "pnpm -r --parallel run dev",
     "dev:client": "pnpm --filter @blackjack/client run dev",
     "dev:server": "pnpm --filter @blackjack/server run dev",

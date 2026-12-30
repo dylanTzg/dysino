@@ -39,7 +39,17 @@ Le client attend `VITE_COLYSEUS_URL` (voir `client/.env.example`, défaut
 
 ## Inviter des amis depuis chez eux
 
-Sous Windows x64, double-cliquez sur **Jouer entre amis.cmd** ou lancez `pnpm amis`. Au premier lancement, le script installe le module Pinggy avec un environnement Node 24 isolé dans `%LOCALAPPDATA%\TheDysino\pinggy`. Il compile le jeu et démarre ou réutilise le serveur du port 2567. Il vérifie l’adresse publique et la connexion de deux joueurs à une table temporaire avant d’ouvrir le navigateur. Laissez VITE_COLYSEUS_URL vide. Le [service gratuit Pinggy](https://pinggy.io/help/) limite les sessions à une heure. Une page de confirmation peut apparaître. Le lanceur de secours utilise localhost.run.
+Sous Windows x64, double-cliquez sur **Jouer entre amis - Cloudflare.cmd** ou lancez `pnpm amis:cloudflare` : le tunnel [Cloudflare](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) est gratuit, sans compte et **sans limite de durée** (le PC doit rester allumé pendant les parties). Au premier lancement, le script installe `cloudflared` dans `%LOCALAPPDATA%\TheDysino\cloudflare`.
+
+Variantes : **Jouer entre amis.cmd** (`pnpm amis`) utilise [Pinggy](https://pinggy.io/help/), gratuit mais limité à une heure par session, avec installation d'un environnement Node 24 isolé dans `%LOCALAPPDATA%\TheDysino\pinggy` ; **Jouer entre amis - secours.cmd** utilise localhost.run. Dans tous les cas, le script compile le jeu, démarre ou réutilise le serveur du port 2567, vérifie l'adresse publique et la connexion de deux joueurs à une table temporaire avant d'ouvrir le navigateur. Laissez VITE_COLYSEUS_URL vide.
+
+> **Incident connu (décembre 2026)** : les tunnels rapides Cloudflare
+> (trycloudflare.com) subissent une panne mondiale côté Cloudflare depuis le
+> 15/12/2026 — le tunnel s'établit mais le nom de domaine n'est pas publié dans
+> le DNS (issue cloudflared #1835). Le lanceur Cloudflare est prêt et
+> fonctionnera dès le rétablissement. localhost.run dégrade aussi parfois
+> (attribution d'URL en plusieurs minutes, bande passante bridée) : en cas de
+> souci, Pinggy reste l'option la plus fiable.
 
 Ouvrez l’adresse HTTPS affichée, créez une table et cliquez sur **Copier le lien**. Toute personne disposant de cette invitation peut rejoindre votre table. Gardez le PC allumé et la fenêtre ouverte. Ctrl+C ferme le tunnel. Si le serveur tournait déjà, il reste actif localement.
 
