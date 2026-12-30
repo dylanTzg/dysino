@@ -1,0 +1,109 @@
+﻿import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { items, type Closet, DEFAULT_CONFIG, REFILL_AMOUNT, REFILL_MS } from "@blackjack/shared";
+
+export interface Balance extends Closet {
+  chips: number;
+  refillAt: number;
+}
+const cap = DEFAULT_CONFIG.startingChips;
+export function updateBalance(current: Balance, delta: number, now: number): Balance {
+  const cap = DEFAULT_CONFIG.startingChips - (current.cash ?? 0);
+  let { chips, refillAt } = current;
+  if (refillAt && now >= refillAt && chips < cap) {
+    const ticks = 1 + Math.floor((now - refillAt) / REFILL_MS);
+    chips = Math.min(cap, chips + ticks * REFILL_AMOUNT);
+    refillAt = chips === cap ? 0 : refillAt + ticks * REFILL_MS;
+  }
+  chips += delta;
+  if (!Number.isSafeInteger(chips) || chips < 0) throw new Error("Solde invalide");
+  return { ...current, chips, refillAt: chips >= cap ? 0 : refillAt || now + REFILL_MS };
+}
+
+export function validKey(key: unknown): key is string {
+  return typeof key === "string" && /^[a-f0-9]{64}$/.test(key);
+}
+
+// Une seule table active par portefeuille. Aucun identifiant privé dans les états Colyseus.
+export class WalletStore {
+  private active = new Map<string, Balance>();
+  constructor(private directory: string) {}
+  private path(key: string) {
+    if (!validKey(key)) throw new Error("Identifiant invité invalide");
+    return join(this.directory, key + ".json");
+  }
+  read(key: string, now = Date.now()): Balance {
+    const file = this.path(key);
+    const current =
+      this.active.get(key) ??
+      (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { chips: cap, refillAt: 0 });
+    return updateBalance(current, 0, now);
+  }
+  enter(key: string) {
+    if (this.active.has(key))
+      throw new Error(
+        "Ce portefeuille est déjà à une table. Fermez l’autre partie ou attendez la fin de la reconnexion.",
+      );
+    const balance = this.read(key);
+    this.active.set(key, balance);
+    return balance;
+  }
+  change(key: string, delta: number, now = Date.now()) {
+    const current = this.active.get(key);
+    if (!current) throw new Error("Portefeuille fermé");
+    const next = updateBalance(current, delta, now);
+    if (next.chips !== current.chips || next.refillAt !== current.refillAt) {
+      this.save(key,next);
+      this.active.set(key,next);
+    }
+    return next;
+  }
+  transact(key:string, place:string, action:string, value:unknown) {
+    if(this.active.has(key)) throw Error("Quitte la table avant un achat.");
+    const p=this.read(key);
+    const cash=p.cash??0;
+    if(place==="atm" && (action==="withdraw"||action==="deposit")){
+      if(typeof value!=="number"||!Number.isSafeInteger(value)||value<1)throw Error("Montant invalide");
+      const amount=action==="withdraw"?value:-value;
+      if(amount>p.chips || -amount>cash)throw Error("Solde insuffisant");
+      p.chips-=amount; p.cash=cash+amount;
+    }else{
+      const item=items.find(i=>i.id===value);
+      if(!item) throw Error("Article inconnu");
+      const owned=p.owned??[];
+      if(action==="drink" && item.type==="bar"){
+        const n=p.drinks?.[item.id]??0;
+        if(!n)throw Error("Verre vide");
+        p.drinks={...p.drinks,[item.id]:n-1};
+      }else if(place===(item.type==="bar"?"bar":"shop") && action==="buy"){
+        if(cash<item.cost)throw Error("Passe au distributeur pour retirer des espèces.");
+        if(item.type==="bar"){
+          p.drinks={...p.drinks,[item.id]:(p.drinks?.[item.id]??0)+1};
+        }else{
+          if(owned.includes(item.id))throw Error("Déjà acheté");
+          p.owned=[...owned,item.id];p[item.type]=item.id;
+        }
+        p.cash=cash-item.cost;
+      }else if(action==="equip" && item.type!=="bar" && owned.includes(item.id)){
+        p[item.type]=p[item.type]===item.id?"":item.id;
+      }else throw Error("Action indisponible");
+    }
+    const next=updateBalance(p,0,Date.now());
+    this.save(key,next);
+    return next;
+  }
+  private save(key:string,next:Balance){
+      const path = this.path(key);
+      mkdirSync(this.directory, { recursive: true });
+      writeFileSync(path + ".tmp", JSON.stringify(next), { mode: 0o600 });
+      renameSync(path + ".tmp", path);
+
+  }
+  release(key: string) {
+    this.active.delete(key);
+  }
+}
+export const wallets = new WalletStore(fileURLToPath(new URL("../../.wallets/", import.meta.url)));
+
+

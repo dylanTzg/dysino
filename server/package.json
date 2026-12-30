@@ -1,0 +1,24 @@
+{
+  "name": "@blackjack/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@blackjack/shared": "workspace:*",
+    "@colyseus/schema": "^5.0.53",
+    "@colyseus/ws-transport": "^0.18.6",
+    "colyseus": "^0.18.12"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.23.18",
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

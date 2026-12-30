@@ -1,0 +1,17 @@
+﻿{
+  "name": "the-dysino",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "amis": "pnpm build && node amis.mjs",
+    "dev": "pnpm -r --parallel run dev",
+    "dev:client": "pnpm --filter @blackjack/client run dev",
+    "dev:server": "pnpm --filter @blackjack/server run dev",
+    "build": "pnpm -r run build",
+    "test": "pnpm -r run test",
+    "typecheck": "pnpm -r run typecheck"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

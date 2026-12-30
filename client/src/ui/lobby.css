@@ -1,0 +1,132 @@
+﻿.lobby {
+  --gold: #f0cb86;
+  --muted: #abc2ba;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  color: #fff8e9;
+  background: radial-gradient(ellipse 52% 75% at 29% 50%, #11615185, transparent),
+    linear-gradient(115deg, #082622, #041513 78%);
+}
+.lobby header, .lobby main, .lobby footer {
+  display:flex;
+  align-items:center;
+  width: min(89%, 1320px);
+  margin: auto;
+}
+.lobby header {
+  justify-content:space-between;
+  padding: 24px 0;
+  border-bottom:1px solid #e8cf9e26;
+}
+.wordmark {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  font: bold 27px Georgia, serif;
+  letter-spacing:-1px;
+}
+.wordmark span {color:var(--gold);font: 42px/1 Georgia,serif}
+.wordmark b {color:var(--gold); font: bold 15px system-ui;letter-spacing:1px}
+.lobby button, .eyebrow, .field {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+}
+.lobby button {
+  min-height:44px;
+  border-radius:11px;
+  font-size:14px;
+  font-weight:600;
+  transition:background-color .2s, filter .2s;
+}
+button:enabled {cursor:pointer}
+.lobby button:disabled {cursor:wait}
+.lobby button:focus-visible {outline:2px solid var(--gold);outline-offset:3px}
+.guide {border:1px solid #f4d29647; padding:0 18px;color:var(--gold)}
+.guide:hover, .modes button:hover {background:#ffffff0d}
+.lobby main {
+  flex:1;
+  width:min(92%,1120px);
+  justify-content:space-between;
+  padding:48px 0;
+}
+.table-art {width:52%; filter:drop-shadow(0 26px 26px #00141060)}
+.salon {
+  width:min(45%,464px);
+  padding:clamp(24px,3vw,42px);
+  border:1px solid #e6ca8b47;
+  box-shadow:0 30px 80px #0005, inset 0 1px #fff1;
+  border-radius:26px;
+  background:linear-gradient(145deg,#13322e,#0a201f 80%);
+  color:inherit;
+}
+.eyebrow {justify-content:start; color:var(--gold); font-size:11px;font-weight:700;letter-spacing:2.4px;text-transform:uppercase;gap:7px}
+.eyebrow svg {width:15px}
+.lobby h1,.lobby h2 {font:normal clamp(32px,3.3vw,46px)/1.16 Georgia,serif;letter-spacing:-1.6px;margin:12px 0 8px}
+.salon p, .salon small {font-size:14px; color:var(--muted); line-height:1.55;overflow-wrap:anywhere}
+.modes {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  background:#041614;
+  padding:5px;
+  border-radius:14px;
+  margin:30px 0 24px;
+  color:var(--muted);
+}
+.modes button[aria-pressed=true] {background:#214640;color:#ffe0a2; box-shadow: inset 0 0 0 1px #e9c88747,0 2px 6px #0003}
+.salon label {display:block;font-size:14px;font-weight:600;margin:18px 0 8px}
+.field {background:#061a18;border:1px solid #39524c;border-radius:12px;padding:0 16px;color:#93aaa2}
+.field:focus-within {border-color:var(--gold);box-shadow:0 0 0 3px #f4ca751c}
+.field input {height:52px;flex:1;min-width:0;outline:none;color:white;font-size:16px}
+.field input::placeholder {color:#88a49a}
+.salon [role=alert] {color:#ffb5a9;margin-top:12px}
+.lobby .start {
+  background:linear-gradient(105deg,#f9da98,#e8b866);
+  box-shadow:inset 0 1px #fff6,0 6px 20px #0003;
+  color:#18241d;
+  height:54px;width:100%;margin-top:24px;
+  font-size:16px;font-weight:700;
+}
+.start:hover {filter:brightness(1.09)}
+.start:active {transform:translateY(1px)}
+.salon small {display:block;text-align:center;margin-top:16px;font-size:12px}
+.lobby footer {justify-content:center; gap:16px;padding:22px 0 30px;color:var(--muted);font-size:13px}
+.lobby footer span {letter-spacing:3px;color:var(--gold);font-family:Georgia,serif}
+.lobby dialog {margin:auto;width:min(92%,520px);max-height:90dvh}
+.lobby dialog::backdrop {background:#000a;backdrop-filter:blur(5px)}
+.lobby dialog button {float:right;width:44px;background:#ffffff0d}
+.lobby h2 {font-size:31px}
+.lobby h3 {margin:18px 0 4px;color:var(--gold);font-weight:600}
+@media(max-width:800px){
+  .lobby main {flex-direction:column;justify-content:center;padding:12px 0}
+  .table-art {width:min(60vw,29vh,300px)}
+  .salon {width:min(100%,464px);padding:24px;border-radius:20px}
+  .lobby header {padding:10px 0;width:92%}
+  .wordmark {font-size:21px;gap:5px}
+  .wordmark span {font-size:32px}
+  .wordmark b {font-size:12px}
+  .lobby .guide {font-size:12px;padding:0 10px;gap:6px}
+  .modes {margin:18px 0}
+  .modes button {gap:5px}
+  .lobby footer {padding:12px 0 20px}
+  .salon p {font-size:13px}
+  .lobby .start {margin-top:18px}
+}
+@media(max-height:680px) and (max-width:800px){
+  .table-art {display:none}
+}
+.lobby main > .roulette-wheel {width:48%;filter:drop-shadow(0 26px 26px #00141088)}
+.game-select {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.game-select button {border:1px solid #ffffff30;color:#bfd6cc;min-height:54px}
+.game-select span {font:26px Georgia,serif}
+.game-select button[aria-pressed=true] {border-color:var(--gold);background:#dcae5415;color:#ffda90}
+.game-select button:hover {background:#fff1}
+@media(max-width:800px){
+ .lobby main > .roulette-wheel,.lobby main > .table-art {width:min(50vw,22vh,245px)}
+ .game-select button {min-height:46px;gap:6px}
+}
+@media(max-height:680px) and (max-width:800px){
+ .lobby main > .roulette-wheel {display:none}
+}

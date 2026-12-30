@@ -1,0 +1,17 @@
+packages:
+  - "shared"
+  - "server"
+  - "client"
+
+# Colyseus tire @colyseus/uwebsockets-transport (optionnel) qui résout
+# uWebSockets.js via un dépôt git : autoriser les sous-dépendances exotiques.
+blockExoticSubdeps: false
+
+# Scripts de build autorisés (esbuild pour Vite/tsx, msgpackr-extract optionnel).
+allowBuilds:
+  esbuild: true
+  msgpackr-extract: true
+
+minimumReleaseAgeExclude:
+  - "@react-three/postprocessing@3.2.4"
+  - tsx@4.23.18
