@@ -1,4 +1,5 @@
-﻿import { useMemo } from "react";
+import {lounge,cabaret} from "@blackjack/shared";
+import { useMemo } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -51,11 +52,56 @@ function buildLounge(hall:boolean) {
     }
   }
 
-  shadow(-4.18,-7.3,1.3,1.1);
+  function palm(x:number,z:number){
+    shadow(x,z,1.56,1.31);
+    drum(x,.32,z,.29,.64,black,.41);
+    drum(x,.59,z,.42,.06,brass);
+    drum(x,.08,z,.315,.04,brass);
+    for(let i=0;i<13;i++){
+      const a=i*2.4, angle=.23+.27*(i%4);
+      const leaf=new THREE.SphereGeometry(1,8,6).scale(.135,.82,.055).translate(0,.68,0).rotateZ(angle).rotateY(a);
+      add(leaf,["#116257","#328171","#17453b"][i%3]!,x,.6,z);
+    }
+  }
+  if(hall){
+    for(const s of [lounge,cabaret]){
+      const couch=s.id==="sofa",sign=couch?-1:1;
+      place(sign*10.54,s.z,-sign*Math.PI/2);
+      const half=couch?2.9:2.06;
+      box(0,1.96,0,half*2,3.92,.22,black,false,.1);
+      box(0,1.98,.14,half*2-.25,3.59,.1,couch?"#39203a":"#580e32");
+      for(let i=-6;i<=6;i++){
+        const angle=i*(couch?.192:.113);
+        add(new THREE.BoxGeometry(.03,3.05,.05).translate(0,1.52,0).rotateZ(angle),brass,0,.77,.23);
+      }
+      for(const side of [-1,1]){
+        for(let j=0;j<3;j++)box(side*(half-.13*j),2,.24,.055,4,.09,brass);
+        box(side*(half-.16),2.3,.32,.073,1.7,.1,cream,true);
+        if(couch)lamp(side*3.23,.56);
+        else palm(side*2.5,.57);
+      }
+      for(const y of [.14,3.81,3.94])box(0,y,.27,2*half+.15,.07,.08,amber,true);
+      if(!couch){
+        for(let n=-7;n<=7;n++)add(new THREE.SphereGeometry(.057,8,6),cream,n*.23,3.59,.34,true);
+      }
+    }
+    place(0,-6.62);
+    box(0,1.37,0,3.99,2.74,.19,black,false,.08);
+    for(const i of [-1,0,1]){
+      const x=i*1.18;
+      box(x,1.36,.1,1.1,2.62,.08,"#39203b");
+      for(const dx of [-.56,.56])box(x+dx,1.42,.19,.03,2.66,.08,brass);
+      box(x,2.64,.18,.89,.036,.07,cream,true);
+      add(new THREE.TorusGeometry(.481,.016,5,36),amber,x,1.82,.19,true);
+    }
+    for(const n of [-1,1])palm(n*2.61,-.12);
+  }
+  place(0,0);
+  shadow(hall?-8.75:-4.18,-7.3,1.3,1.1);
   shadow(6.4,-7.6,6.1,3.8);
   for (const sign of [-1,1]) {
     // Banquette en velours côtelé et table de salon.
-    place(sign*2.35,-8.55,-sign*.17);
+    if(!hall){place(sign*2.35,-8.55,-sign*.17);
     shadow(0,0,5.6,2.55);
     box(0,.27,0,3.46,.48,1,wood,false,.1);
     box(0,.19,.5,3.4,.046,.04,brass);
@@ -63,7 +109,7 @@ function buildLounge(hall:boolean) {
     for(let i=-6;i<=6;i++)
       box(i*.25,1,-.38,.25,1.18,.32,velvet,false,.1);
     for(const x of [-1.62,1.62]) box(x,.74,0,.26,.56,1.05,velvet,false,.12);
-    lamp(0,1.22);
+    lamp(0,1.22); }
 
     // Montants cannelés et appliques en verre opalin.
     for(const x of [4.45,8.85]) {
@@ -93,13 +139,13 @@ function buildLounge(hall:boolean) {
     }
     // Boiseries sur les murs latéraux.
     place(sign*10.91,-3.3,-sign*Math.PI/2);
-    box(0,.75,0,14.4,1.5,.08,wood);
-    for(const y of [.14,1.45,4.7]) box(0,y,.07,14.4,.045,.08,brass);
+    box(0,.75,0,hall?24:14.4,1.5,.08,wood);
+    for(const y of [.14,1.45,4.7]) box(0,y,.07,hall?24:14.4,.045,.08,brass);
     for(let i=-3;i<=3;i++){
       box(i*2,2.5,.09,.08,5,.12,brass);
       box(i*2,2.85,.22,.15,1.15,.18,amber,true);
     }
-    lamp(0,2.4);
+    if(!hall)lamp(0,2.4);
   }
 
   // Étagères rétroéclairées derrière le bar.
@@ -119,7 +165,7 @@ function buildLounge(hall:boolean) {
 
   // Machines à sous décoratives avec rouleaux et boutons lumineux.
   for(let i=-1;i<=1;i++) {
-    place(-6.64+i*1.14,-8.85-i*.18,.18);
+    place((hall?-5.7:-6.64)+i*1.14,(hall?-7.7:-8.85)-i*.18,.18);
     shadow(0,0,2.55,2.1);
     const accent = ["#fc537f","#64dadd","#ffac4e"][i+1]!;
     box(0,1.1,0,1.08,2.2,.72,black,false,.075);
@@ -156,8 +202,10 @@ function buildLounge(hall:boolean) {
   return [merge(solid),merge(lit),merge(shadows),new THREE.CanvasTexture(mask)] as const;
 }
 
-export default function CasinoLounge({hall=false}:{hall?:boolean}) {
-  const [solid, lit, shadows, mask] = useMemo(()=>buildLounge(hall), [hall]);
+export default function CasinoLounge({hall=false,open=false}:{hall?:boolean;open?:boolean}) {
+  // En mode rooftop (open), on ne construit que les éléments centraux
+  // (pas de boiseries latérales qui bloqueraient la vue 360°).
+  const [solid, lit, shadows, mask] = useMemo(()=>buildLounge(hall&&!open), [hall,open]);
   return <>
     <mesh geometry={shadows}>
       <meshBasicMaterial map={mask} transparent depthWrite={false}/>
@@ -170,5 +218,3 @@ export default function CasinoLounge({hall=false}:{hall?:boolean}) {
     </mesh>
   </>;
 }
-
-

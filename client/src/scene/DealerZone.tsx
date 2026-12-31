@@ -1,4 +1,4 @@
-﻿import type { Card } from "@blackjack/shared";
+import type { Card } from "@blackjack/shared";
 import Card3D from "./Card3D";
 import { DEALER_CARDS_POS, SHOE_POS } from "./layout";
 
@@ -44,7 +44,7 @@ export default function DealerZone({ cards, hidden }: Props) {
           card={card}
           faceUp={card !== null}
           position={[
-            DEALER_CARDS_POS[0] + (index - (dealt.length - 1) / 2) * 0.42,
+            DEALER_CARDS_POS[0] + (index - (dealt.length - 1) / 2) * Math.min(0.42, 2.45 / Math.max(1, dealt.length - 1)),
             DEALER_CARDS_POS[1] + index * 0.002,
             DEALER_CARDS_POS[2],
           ]}

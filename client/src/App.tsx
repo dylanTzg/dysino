@@ -1,9 +1,12 @@
-﻿import { Component, lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
+import { Component, lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { useGameRoom } from "./net/useGameRoom";
-import { sfx, unlockAudio } from "./net/sfx";
+import { setMusicScene, sfx, unlockAudio, type MusicScene } from "./net/sfx";
 import HomeScreen from "./ui/HomeScreen";
 import Roulette from "./ui/Roulette";
+import SceneCut from "./ui/SceneCut";
 import Hud from "./ui/Hud";
+import Social from "./ui/Social";
+import { MusicControls } from "./ui/Showtime";
 
 import {useHall} from "./net/useHall";
 const CasinoHall=lazy(()=>import("./scene/CasinoHall"));
@@ -42,16 +45,47 @@ class SceneErrorBoundary extends Component<{ children: ReactNode }, { error: str
 }
 
 export default function App() {
+  return (
+    <>
+      <MusicControls />
+      <AppContent />
+    </>
+  );
+}
+
+function AppContent() {
   const game = useGameRoom();
   const hall=useHall(game);
   const invitationCode=hall.room?.roomId??game.tableCode;
-  const prevRef = useRef<{ phase: string; cards: number; bet: number } | null>(null);
+  const prevRef = useRef<{ phase: string; cards: number; bet: number; hidden: boolean } | null>(null);
+  const musicScene: MusicScene =
+    game.status === "joined"
+      ? game.roulette
+        ? "roulette"
+        : "blackjack"
+      : hall.room
+        ? "hall"
+        : "lobby";
+  const musicPhase = game.roulette?.phase ?? game.snapshot?.phase ?? "";
 
-  // Débloque l'audio au premier geste utilisateur.
+  // Change de progression et d'intensité selon l'écran et la phase de jeu.
   useEffect(() => {
-    const onFirstPointer = () => unlockAudio();
-    window.addEventListener("pointerdown", onFirstPointer, { once: true });
-    return () => window.removeEventListener("pointerdown", onFirstPointer);
+    setMusicScene(musicScene, musicPhase);
+  }, [musicScene, musicPhase]);
+
+  // Débloque les effets et la musique au premier geste utilisateur.
+  useEffect(() => {
+    const onFirstGesture = () => {
+      unlockAudio();
+      window.removeEventListener("pointerdown", onFirstGesture);
+      window.removeEventListener("keydown", onFirstGesture);
+    };
+    window.addEventListener("pointerdown", onFirstGesture);
+    window.addEventListener("keydown", onFirstGesture);
+    return () => {
+      window.removeEventListener("pointerdown", onFirstGesture);
+      window.removeEventListener("keydown", onFirstGesture);
+    };
   }, []);
 
   // Sons pilotés par les changements d'état serveur.
@@ -60,21 +94,39 @@ export default function App() {
     if (!snap) return;
     const self = snap.players[game.selfId];
     const totalCards =
-      Object.values(snap.players).reduce((n, p) => n + p.cards.length, 0) + snap.dealerCards.length;
+      Object.values(snap.players).reduce(
+        (count, player) => count + player.hands.reduce((n, hand) => n + hand.cards.length, 0),
+        0,
+      ) + snap.dealerCards.length;
+    const selfBet = self?.hands.reduce((total, hand) => total + hand.bet, self.follow?.amount ?? 0) ?? 0;
     const prev = prevRef.current;
     if (prev) {
       if (totalCards > prev.cards) sfx.card();
-      if (snap.phase === "dealer" && prev.phase !== "dealer") sfx.flip();
-      if ((self?.bet ?? 0) > prev.bet) sfx.chip();
+      if (snap.phase === "dealer" && prev.hidden && !snap.dealerHoleHidden) sfx.flip();
+      if (selfBet > prev.bet) sfx.chip();
       if (snap.phase === "settlement" && prev.phase !== "settlement" && self) {
-        if (self.payout + self.sidePayout > 0) sfx.win();
-        else if (self.payout + self.sidePayout < 0) sfx.lose();
-        else if (self.bet > 0) sfx.push();
+        if (self.payout + self.sidePayout + (self.follow?.payout ?? 0) > 0) sfx.win();
+        else if (self.payout + self.sidePayout + (self.follow?.payout ?? 0) < 0) sfx.lose();
+        else if (selfBet > 0) sfx.push();
       }
     }
-    prevRef.current = { phase: snap.phase, cards: totalCards, bet: self?.bet ?? 0 };
+    prevRef.current = { phase: snap.phase, cards: totalCards, bet: selfBet, hidden: snap.dealerHoleHidden };
   }, [game.snapshot, game.selfId]);
 
+  const table = game.roulette ?? game.snapshot;
+  const player = table?.players[game.selfId];
+  const place = game.status === "joined"
+    ? player && (game.roulette ? "roulette" : "blackjack")
+    : hall.chessRoomId ? "chess" : hall.party ? "party" : hall.me?.club ? "club"
+    : hall.me && hall.profile && "hall";
+  return <>
+    <Social room={game.room ?? hall.room} player={player}>
+      <Screen game={game} hall={hall} invitationCode={invitationCode}/>
+    </Social>
+    {place && <SceneCut key={place} place={place}/>}
+  </>
+}
+function Screen({game,hall,invitationCode}:{game:ReturnType<typeof useGameRoom>;hall:ReturnType<typeof useHall>;invitationCode:string}){
   if (game.status !== "joined") {
     if(hall.room)return <SceneErrorBoundary><Suspense fallback={<div className="grid h-full place-items-center text-amber-100">Entrée dans le casino…</div>}><CasinoHall hall={hall} connecting={game.status==="connecting"}/></Suspense></SceneErrorBoundary>
     return (
@@ -103,7 +155,7 @@ export default function App() {
   }
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-black">
+    <div className="relative h-full w-full overflow-hidden bg-black" onContextMenu={event=>event.preventDefault()}>
       <SceneErrorBoundary>
         <Suspense
           fallback={
@@ -120,6 +172,7 @@ export default function App() {
         selfId={game.selfId}
         tableCode={invitationCode}
         onBet={game.sendBet}
+        onFollow={game.sendFollow}
         onSideBet={game.sendSideBet}
         onAction={game.sendAction}
         onLeave={game.leave}
@@ -127,5 +180,3 @@ export default function App() {
     </div>
   );
 }
-
-

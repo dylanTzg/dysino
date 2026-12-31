@@ -1,4 +1,6 @@
-﻿import { useMemo } from "react";
+import {Surface} from "./Studio";
+import HallCarpet from "./HallCarpet";
+import { useMemo } from "react";
 import * as THREE from "three";
 import { TABLE_Y } from "./layout";
 
@@ -122,21 +124,30 @@ function useRugTexture(): THREE.CanvasTexture {
 }
 
 /** Sol et tapis communs aux deux tables du casino. */
-export function CasinoFloor() {
+export function CasinoFloor({hall=false}:{hall?:boolean}) {
   const floor = useMemo(() => {
     const tile = document.createElement("canvas");
     tile.width = tile.height = 256;
     const ctx = tile.getContext("2d")!;
-    ctx.fillStyle = "#382943";
+    ctx.fillStyle = hall ? "#1e2339" : "#382943";
     ctx.fillRect(0, 0, 256, 256);
     ctx.translate(128, 128);
     ctx.rotate(Math.PI / 4);
-    ctx.strokeStyle = "#795461";
+    ctx.strokeStyle = hall ? "#615063" : "#795461";
     ctx.lineWidth = 3;
     ctx.strokeRect(-90.51, -90.51, 181.02, 181.02);
     ctx.strokeRect(-82, -82, 164, 164);
     ctx.fillStyle = "#b17b50";
     ctx.fillRect(-10, -10, 20, 20);
+    // Marbrures fines sur les dalles, périodiques aux joints du motif.
+    const image=ctx.getImageData(0,0,256,256);
+    for(let row=0;row<256;row++)for(let col=0;col<256;col++){
+      const i=4*(row*256+col),u=col*Math.PI/128,v=row*Math.PI/128;
+      const vein=Math.sin(2*u+v+.45*Math.sin(5*v+3*u)+.18*Math.cos(8*u-2*v));
+      const trace=1+.07*vein+.22*Math.exp(-Math.abs(vein)*24);
+      for(let j=0;j<3;j++)image.data[i+j]=image.data[i+j]*trace;
+    }
+    ctx.putImageData(image,0,0);
     const texture = new THREE.CanvasTexture(tile);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
@@ -152,14 +163,14 @@ export function CasinoFloor() {
       {/* Sol : matériau standard métallique, les reflets viennent du HDRI. */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} receiveShadow>
         <circleGeometry args={[16, 64]} />
-        <meshStandardMaterial map={floor} roughness={0.47} metalness={0.25} />
+        <meshStandardMaterial map={floor} envMapIntensity={.42} roughness={0.46} metalness={0.17} />
       </mesh>
 
       {/* Tapis rond sous la table */}
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0.012, 0]} receiveShadow>
+      {hall?<HallCarpet/>:<mesh rotation-x={-Math.PI / 2} position={[0, 0.012, 0]} receiveShadow>
         <circleGeometry args={[6.4, 48]} />
         <meshStandardMaterial map={rug} roughness={0.95} />
-      </mesh>
+      </mesh>}
     </group>
   );
 }
@@ -172,7 +183,7 @@ export default function Table({floor=true}:{floor?:boolean}) {
       {/* Piètement */}
       <mesh position={[0, TABLE_Y / 2 - 0.06, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[4.1, 3.6, TABLE_Y - 0.12, 48]} />
-        <meshStandardMaterial color="#2a1a12" roughness={0.55} metalness={0.15} />
+        <Surface type="walnut" color="#562e23"/>
       </mesh>
 
       {/* Tapis (bruit procédural + rugosité variable) */}
@@ -183,18 +194,16 @@ export default function Table({floor=true}:{floor?:boolean}) {
       {/* Bourrelet rembourré */}
       <mesh position={[0, TABLE_Y + 0.02, 0]} rotation-x={Math.PI / 2} castShadow receiveShadow>
         <torusGeometry args={[4.32, 0.16, 16, 64]} />
-        <meshStandardMaterial color="#331621" roughness={0.54} />
+        <Surface type="hide" color="#512134"/>
       </mesh>
 
       {/* Passepoil en laiton et coutures du rail en cuir */}
       {[4.22, 4.43].map((r) => (
         <mesh key={r} position={[0, TABLE_Y + 0.142, 0]} rotation-x={Math.PI / 2}>
           <torusGeometry args={[r, 0.014, 8, 144]} />
-          <meshStandardMaterial color="#edba62" metalness={0.42} roughness={0.35} />
+          <Surface type="brass" color="#ffce76"/>
         </mesh>
       ))}
     </group>
   );
 }
-
-

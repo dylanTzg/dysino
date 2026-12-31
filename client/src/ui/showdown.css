@@ -1,0 +1,511 @@
+.duel-fx {
+  --ink: #ff527b;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+  color: var(--ink);
+}
+.game-hud .duel-fx {
+  z-index: -1;
+}
+.duel-fx[data-tone="ice"] {
+  --ink: #71ffe1;
+}
+.duel-fx[data-tone="gold"] {
+  --ink: #ffd357;
+}
+.duel-frame {
+  position: absolute;
+  width: min(770px, 66vw, 80dvh);
+  top: clamp(86px, 12dvh, 135px);
+  left: 50%;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 10px 14px #09021ce6) drop-shadow(0 0 32px color-mix(in srgb, var(--ink) 45%, transparent));
+}
+.duel-art {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  animation: duel-strike var(--beat) ease-in-out both;
+}
+.duel-words {
+  font-family: "Arial Black", Arial, system-ui, sans-serif;
+  font-weight: 900;
+  font-synthesis: none;
+}
+.duel-eye {
+  transform-origin: 171px 87px;
+  animation: duel-zoom var(--beat) ease-out both;
+}
+.duel-iris {
+  transform-origin: 171px 87px;
+  animation: duel-focus var(--beat) ease-out both;
+}
+.duel-cut {
+  animation: duel-cut 0.74s calc(var(--beat) * 0.26) both;
+}
+.duel-pulse,
+.duel-speed {
+  position: absolute;
+  inset: 0;
+}
+.duel-pulse {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 58%,
+    color-mix(in srgb, var(--ink) 32%, transparent)
+  );
+  animation: duel-pulse 0.86s ease-in-out infinite alternate;
+}
+.duel-speed {
+  width:100%;
+  height:100%;
+  animation: duel-speed var(--beat) ease-out both;
+}
+@keyframes duel-speed {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(1.34);
+  }
+  28% {
+    opacity: 0.22;
+    transform: scale(1.12);
+  }
+  35% {
+    opacity: 0.75;
+    transform: scale(0.97);
+  }
+  49%,
+  80% {
+    opacity: 0.23;
+    transform: scale(1.09);
+  }
+}
+@keyframes duel-pulse {
+  from {
+    opacity: 0.23;
+  }
+  to {
+    opacity: 0.95;
+  }
+}
+@keyframes duel-cut {
+  from {
+    transform: translateX(-82%);
+    opacity: 0;
+  }
+  34% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(50%);
+    opacity: 0;
+  }
+}
+@keyframes duel-strike {
+  0% {
+    transform: translateX(-60%) scale(1.6, 0.02);
+    opacity: 0;
+  }
+  8% {
+    transform: translateX(4%) scale(0.94, 1.18);
+    opacity: 1;
+  }
+  14% {
+    transform: translateX(-2%) scale(1.04, 0.96);
+    opacity: 1;
+  }
+  20%,
+  83% {
+    transform: translateX(0) scale(1);
+    opacity: 1;
+  }
+  90% {
+    transform: translateX(3%) scale(1.02, 0.85);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(56%) scale(1.2, 0.01);
+    opacity: 0;
+  }
+}
+@keyframes duel-zoom {
+  0% {
+    transform: scale(0.9);
+  }
+  30% {
+    transform: scale(1.14);
+  }
+  34% {
+    transform: scale(1.23);
+  }
+  80%,
+  100% {
+    transform: scale(1.11);
+  }
+}
+@keyframes duel-focus {
+  0%,
+  16% {
+    transform: translateX(-5px) scale(0.8);
+  }
+  28% {
+    transform: translateX(6px) scale(1.04);
+  }
+  35% {
+    transform: scale(0.64);
+  }
+  80%,
+  100% {
+    transform: scale(1.08);
+  }
+}
+.duel-rumble,
+.duel-star {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .duel-rumble {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    top: 18%;
+    left: 1.5%;
+    width: min(8vw, 11dvh);
+    transform: rotate(-14deg);
+    gap: 1.6vmin;
+    animation: duel-menace var(--beat) ease both;
+  }
+  .duel-rumble[data-side="1"] {
+    left: auto;
+    right: 1.5%;
+    top: 26%;
+    transform: rotate(14deg);
+  }
+  .duel-rumble svg {
+    overflow: visible;
+    fill: var(--ink);
+    stroke: #190d27;
+    stroke-width: 6;
+    paint-order: stroke;
+    filter: drop-shadow(3px 4px 0 #71278c);
+    animation: duel-drift 0.82s ease-in-out alternate infinite;
+  }
+  .duel-rumble svg:nth-child(2) {
+    width: 76%;
+    align-self: center;
+    animation-delay: -0.39s;
+  }
+  .duel-rumble svg:nth-child(3) {
+    width: 54%;
+    animation-delay: -0.67s;
+  }
+  .duel-aura {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle, #fff6 1px, transparent 1.8px) 0 0/7px 7px,
+      linear-gradient(130deg, #d50cb8, #45107c 28%, var(--ink) 70%, #861198);
+    mask-image: radial-gradient(ellipse at center, transparent 60%, #000 85%);
+    animation: duel-aura var(--beat) both;
+  }
+  .duel-star {
+    display: block;
+    transform-origin: 176px 81px;
+    animation: duel-glint var(--beat) both;
+  }
+  .duel-words text:last-child {
+    animation: duel-slam var(--beat) both;
+    transform-origin: 410px 76px;
+  }
+  .duel-words text:first-child {
+    animation: duel-menace var(--beat) both;
+  }
+  @keyframes duel-slam {
+    0%,
+    20% {
+      transform: translateX(80px) scale(0.6);
+      opacity: 0;
+      filter: brightness(3);
+    }
+    28% {
+      transform: scale(1.25);
+      opacity: 1;
+      filter: brightness(1.8);
+    }
+    32% {
+      transform: translate(-5px, 4px) scale(0.96);
+      filter: brightness(1.1);
+    }
+    36% {
+      transform: translate(3px, -2px) scale(1.02);
+    }
+    42%,
+    100% {
+      transform: scale(1);
+      opacity: 1;
+      filter: brightness(1);
+    }
+  }
+  @keyframes duel-menace {
+    0%,
+    100% {
+      opacity: 0;
+    }
+    18%,
+    81% {
+      opacity: 1;
+    }
+  }
+  @keyframes duel-glint {
+    0%,
+    24%,
+    60%,
+    100% {
+      transform: scale(0) rotate(-35deg);
+    }
+    33% {
+      transform: scale(1.25) rotate(6deg);
+    }
+  }
+  @keyframes duel-aura {
+    0%,
+    100% {
+      opacity: 0;
+    }
+    26% {
+      opacity: 0.46;
+    }
+    34% {
+      opacity: 0.83;
+    }
+    54%,
+    77% {
+      opacity: 0.36;
+    }
+  }
+  @keyframes duel-drift {
+    from {
+      transform: translateY(-3%) rotate(-5deg);
+    }
+    to {
+      transform: translateY(5%) rotate(5deg);
+    }
+  }
+}
+@media (max-width: 850px) {
+  .duel-frame {
+    width: min(94vw, 640px);
+    top: clamp(70px, 12dvh, 140px);
+  }
+}
+.roulette .duel-frame {
+  top: clamp(56px, 8dvh, 90px);
+}
+@media (max-height: 520px) {
+  .duel-frame,
+  .roulette .duel-frame {
+    width: min(64vw, 82dvh);
+    top: 48px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .duel-speed,
+  .duel-pulse,
+  .duel-cut {
+    display: none;
+  }
+  .duel-art,
+  .duel-eye,
+  .duel-iris {
+    animation: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .duel-fx[data-tone="gold"] .duel-art {
+    animation-name: duel-finish;
+  }
+  .duel-fx[data-tone="danger"] .duel-art {
+    animation-name: duel-risk;
+  }
+  .duel-shock {
+    position: absolute;
+    left: 50%;
+    top: 42%;
+  }
+  .duel-shock::before {
+    content: "";
+    position: absolute;
+    width: 58vmin;
+    height: 58vmin;
+    border-radius: 50%;
+    border: 2.2vmin solid currentColor;
+    box-shadow:
+      0 0 4vmin #ffbc65,
+      0 0 10vmin #ff9a3c,
+      inset 0 0 3vmin #ffe398;
+    animation: duel-ring 1.2s calc(var(--beat) * 0.3) ease-out both;
+  }
+  .duel-shock i,
+  .duel-shock b {
+    position: absolute;
+  }
+  .duel-shock b {
+    width: 1.8vmin;
+    height: 7vmin;
+    background: #ffe599;
+    clip-path: polygon(50% 0, 70% 40%, 100% 50%, 66% 56%, 50% 100%, 30% 56%, 0 50%, 30% 42%);
+    animation: duel-scatter 1.7s calc(var(--beat) * 0.3) ease-out both;
+  }
+  .duel-shock i:nth-child(odd) b {
+    animation-delay: calc(var(--beat) * 0.36);
+    background: #fffbd5;
+    animation-duration: 1.2s;
+  }
+  @keyframes duel-scatter {
+    from {
+      transform: translateY(-18vmin) scale(0.1);
+      opacity: 0;
+    }
+    22% {
+      opacity: 1;
+    }
+    to {
+      transform: translateY(-75vmin) scale(2) rotate(32deg);
+      opacity: 0;
+    }
+  }
+  @keyframes duel-ring {
+    from {
+      transform: translate(-50%, -50%) scale(0.4);
+      opacity: 0;
+    }
+    22% {
+      opacity: 0.7;
+    }
+    to {
+      transform: translate(-50%, -50%) scale(3.2);
+      opacity: 0;
+    }
+  }
+  @keyframes duel-finish {
+    0% {
+      opacity: 0;
+      transform: scale(2.2) rotate(-12deg);
+      filter: brightness(3);
+    }
+    10% {
+      opacity: 1;
+      transform: scale(0.88) rotate(2deg);
+      filter: brightness(1.6);
+    }
+    18% {
+      transform: scale(1.06) rotate(-1deg);
+      filter: brightness(1.2);
+    }
+    28%,
+    84% {
+      transform: scale(1) rotate(0);
+      opacity: 1;
+      filter: brightness(1);
+    }
+    to {
+      transform: scale(1.15) translateY(-22%);
+      opacity: 0;
+      filter: brightness(1.8);
+    }
+  }
+  @keyframes duel-risk {
+    0% {
+      opacity: 0;
+      transform: translateX(55%) skewX(-32deg) scaleX(1.6);
+    }
+    10% {
+      opacity: 1;
+      transform: translateX(-2.5%) skewX(4deg) scaleX(0.96);
+    }
+    16% {
+      transform: translateX(1.5%) skewX(-2deg);
+    }
+    24%,
+    84% {
+      transform: translateX(0) skewX(0) scaleX(1);
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: translateX(-45%) skewX(-28deg) scaleX(1.3);
+    }
+  }
+}
+
+.duel-words text:last-child {
+  stroke:#150b27;stroke-width:6;paint-order:stroke fill;
+  filter:drop-shadow(3px 4px #ab2580);
+}
+.duel-fx[data-portrait=true] .duel-rumble[data-side="-1"] { display:none }
+.victory-shot [data-projected] { visibility:hidden !important }
+.ink-shutter {
+  position:absolute; inset:-25%; z-index:5; rotate:-12deg;
+  background:linear-gradient(180deg,transparent 1%,#ffe39b 1.5% 2%,#0c061b 3% 35%,#9837cd 52%,#220b37 68%,#0c061b 94%,#f3218f 95% 97%,transparent 98%);
+  animation:ink-switch .41s .245s cubic-bezier(.44,.03,.55,.98) both;
+}
+.ink-shutter.return {animation-delay:2.435s;animation-direction:reverse}
+@keyframes ink-switch {
+  from { transform:translateY(112%) }
+  46%,54% {transform:translateY(0)}
+  to {transform:translateY(-112%)}
+}
+.victory-type {
+  position:absolute;left:5%;top:37%;width:max-content;
+  font:1000 min(6.7vw,10dvh)/1 Impact,"Arial Black",system-ui,sans-serif;
+  rotate:-11deg;transform:skewX(-11deg);color:#fffde0;
+  animation:victory-print var(--beat) both;
+}
+.victory-type::before {
+  content:"";position:absolute;inset:-18% -15%;z-index:-1;
+  background:radial-gradient(#9b307f77 1.6px,transparent 1.8px) 0 0/7px 7px,linear-gradient(15deg,#10061e,#371237 67%,#10061e);
+  clip-path:polygon(0 26%,31% 9%,21% 19%,97% 5%,88% 18%,100% 15%,87% 45%,96% 40%,80% 79%,89% 78%,35% 94%,44% 88%,3% 96%,17% 72%,1% 78%,12% 50%,3% 55%,19% 23%);
+}
+.victory-type strong {
+  display:block;font-weight:1000;letter-spacing:-.065em;
+  -webkit-text-stroke:.08em #110826;paint-order:stroke fill;
+  text-shadow:.04em .065em #160727,.06em .1em #d82c84;
+}
+.victory-type small,.victory-type span {display:block;width:max-content;max-width:100%;margin-left:7%}
+.victory-type small {font-size:.19em;letter-spacing:.18em;color:#ffdb6c}
+.victory-type span {
+  font-size:.29em;letter-spacing:.04em;color:#240c25;
+  padding:.23em .6em;margin-top:.38em;background:#ffd352;
+  box-shadow:.18em .2em #ff4097
+}
+@keyframes victory-print {
+  0%,16% {transform:translateX(-70vw) skewX(-20deg);opacity:0}
+  22% {transform:translateX(2vw) skewX(-9deg) scale(1.13);opacity:1}
+  25% {transform:skewX(-11deg) scale(.97)}
+  30%,77% {transform:skewX(-11deg) scale(1.02);opacity:1}
+  85%,100% {transform:translateX(-60vw) skewX(-15deg);opacity:0}
+}
+@media (orientation:portrait){
+  .victory-type {left:12%;top:19%;font-size:min(12vw,8dvh)}
+  .duel-fx[data-portrait=true] .duel-rumble {top:39%}
+}
+@media(prefers-reduced-motion:reduce) {
+  .ink-shutter {display:none}
+  .victory-type {animation:none;top:24%}
+}
+
+body:has(.game-hud .duel-frame) :is(.dealer-total,.dealer-bubble) {visibility:hidden}
+.victory-type span {font-size:clamp(12px,.28em,26px)}
+.duel-fx[data-portrait=true] .duel-shock::before {opacity:0;animation:none}
+@media(min-width:1000px) and (max-aspect-ratio:3/2){
+  .victory-type {font-size:5.7vw}
+}
+@media(max-height:520px) {
+  .game-hud .duel-frame {top:62px;width:min(60vw,68dvh)}
+  .victory-type {top:31%}
+}

@@ -1,3 +1,4 @@
+import { formatChips } from "../formatChips";
 ﻿import ProjectedLabel from "./ProjectedLabel";
 import { useThree } from "@react-three/fiber";
 
@@ -23,7 +24,7 @@ export function HandTotalLabel({ position, total, soft, label }: HandTotalLabelP
   return (
     <ProjectedLabel position={position} distanceFactor={12}>
       <div
-        className={`flex flex-col items-center whitespace-nowrap rounded-full border-2 bg-black/80 px-3 py-1 shadow-lg backdrop-blur-sm transition-colors duration-300 ${
+        className={`dealer-total flex flex-col items-center whitespace-nowrap rounded-full border-2 bg-black/80 px-3 py-1 shadow-lg backdrop-blur-sm transition-colors duration-300 ${
           bust
             ? "border-red-500 text-red-400"
             : blackjack
@@ -59,7 +60,7 @@ export function BetLabel({
     <ProjectedLabel position={position} distanceFactor={scale}>
       <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-500/60 bg-black/80 px-2.5 py-1 text-xs font-semibold text-amber-300 shadow-lg backdrop-blur-sm">
         <span className="inline-block h-3 w-3 rounded-full border-2 border-dashed border-amber-300" />
-        <span className="tabular-nums">{amount}</span>
+        <span className="tabular-nums">{formatChips(amount)}</span>
       </div>
     </ProjectedLabel>
   );
@@ -78,7 +79,7 @@ export function WinLabel({
     <ProjectedLabel position={position} distanceFactor={12}>
       <div className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-400/70 bg-emerald-500/15 px-2.5 py-1 text-xs font-bold text-emerald-300 shadow-lg backdrop-blur-sm">
         <span className="inline-block h-3 w-3 rounded-full border-2 border-dashed border-emerald-300" />
-        <span className="tabular-nums">+{amount}</span>
+        <span className="tabular-nums">+{formatChips(amount)}</span>
       </div>
     </ProjectedLabel>
   );
@@ -109,7 +110,11 @@ export function NameLabel({
       >
         <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color }} />
         {name}
-        {active && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-300" />}
+        {active && (
+          <span className="rounded bg-amber-300 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-black">
+            À JOUER
+          </span>
+        )}
       </div>
     </ProjectedLabel>
   );

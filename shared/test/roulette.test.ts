@@ -49,10 +49,13 @@ describe("Roulette européenne", () => {
       expect(wheel.reduce((sum, n) => sum + multiplier(spot, n), 0)).toBe(36);
     }
   });
+  it("accepte un tapis au-delà de 10 000 jetons", () => {
+    expect(validWager({ spot: "red", amount: 12_345 })).toBe(true);
+  });
   it("rejette les cases inconnues et les jetons non autorisés", () => {
     for (const spot of ["37", "00", "-1", "1.5", "toString", "", null, 2])
       expect(validWager({ spot, amount: 10 })).toBe(false);
-    for (const amount of [0, -5, 1.5, NaN, Infinity, "5", 2000])
+    for (const amount of [0, -5, 1.5, NaN, Infinity, "5", 4, Number.MAX_SAFE_INTEGER + 1])
       expect(validWager({ spot: "red", amount })).toBe(false);
     expect(validWager(null)).toBe(false);
   });

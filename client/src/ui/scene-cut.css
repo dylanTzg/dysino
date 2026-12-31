@@ -1,0 +1,65 @@
+.scene-cut {
+  position:fixed; inset:0; z-index:2147483647;
+  overflow:hidden; pointer-events:none; isolation:isolate;
+  display:grid; place-items:center;
+  --cut: 920ms;
+}
+.ink-page {
+  position:absolute; inset:-35%;
+  background:
+    repeating-linear-gradient(-12deg, transparent 0 55px,#140c23 56px 58px,transparent 58px 69px),
+    radial-gradient(#100a29aa 1.4px,transparent 1.6px) 0 0/7px 7px,
+    linear-gradient(115deg,#100822 20%,#6414a7 47%,#c93b98 80%);
+  clip-path:polygon(0 0,100% 0,100% 42%,66% 49%,72% 45%,19% 61%,25% 57%,0 64%);
+  animation:page-break var(--cut) cubic-bezier(.68,.02,.28,1) both;
+}
+.ink-page.lower {
+  rotate:180deg;
+  background:radial-gradient(#623b95 1px,transparent 1.4px) 0 0/8px 8px,linear-gradient(90deg,#0b061e,#331052);
+}
+.ink-page::before,.ink-page::after {
+  content:""; position:absolute; inset:0; background:#0b061a;
+  clip-path:polygon(0 48%,51% 47%,0 49%,0 54%,68% 42%,0 56%,0 58%,85% 43%,0 61%);
+}
+.ink-page::after {background:#ffe58b; transform:translateY(2.4%)}
+.cut-type {
+  position:relative; font-size:min(11vw,18dvh); color:#fff9dd;
+  font-family:Impact,"Arial Black",system-ui,sans-serif;
+  text-transform:uppercase; font-weight:1000; line-height:1;
+  rotate:-9deg; transform-origin:30% 60%;
+  animation:cut-title var(--cut) both;
+}
+.cut-type i {
+  position:absolute; left:-.45em; top:-.4em; z-index:-1;
+  font-size:1.75em; color:#ffba29; transform:rotate(-12deg);
+  -webkit-text-stroke:.04em #110826; text-shadow:.04em .04em #ff368f;
+}
+.cut-type span {display:block; font-size:.15em; letter-spacing:.34em; margin-left:2em; text-shadow:2px 2px #10071a}
+.cut-type span b {color:#ffd048}
+.cut-type strong {
+  display:block; font-weight:1000; letter-spacing:-.055em; transform:skewX(-11deg);
+  -webkit-text-stroke:.08em #100721; paint-order:stroke fill;
+  text-shadow:.035em .075em #0d061c,.06em .1em #ef3592,.095em .135em #100721;
+}
+.cut-flare {
+  position:absolute; inset:25% -10%; background:#fff5bc;
+  clip-path:polygon(0 82%,60% 47%,51% 48%,100% 15%,55% 52%,68% 48%);
+  animation:ink-flare var(--cut) both;
+}
+@keyframes page-break {
+  0%,56% {transform:translateY(0)}
+  100% {transform:translate(-5%,-75%)}
+}
+@keyframes cut-title {
+  0% {transform:translateX(-90vw) scale(1.7); opacity:0}
+  17% {transform:translateX(1%) scale(.94);opacity:1}
+  23% {transform:translateX(0) scale(1.025)}
+  56% {transform:scale(1.055)}
+  78%,100% {transform:translate(96vw,-4vh) scale(1.32);opacity:0}
+}
+@keyframes ink-flare {
+  0%,46% {transform:translateX(-100%)}
+  61% {transform:translateX(0)}
+  78%,100% {transform:translateX(100%)}
+}
+@media (prefers-reduced-motion:reduce) {.scene-cut{display:none}}

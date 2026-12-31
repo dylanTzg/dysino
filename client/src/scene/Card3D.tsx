@@ -33,92 +33,63 @@ export default function Card3D({
 }: Props) {
   const outer = useRef<THREE.Group>(null);
   const inner = useRef<THREE.Group>(null);
-  const skipFirstMove = useRef(true);
-  const firstFlip = useRef(true);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const mounted = useRef(false);
+
 
   const face = card ? cardFaceTexture(card) : cardBackTexture();
   const back = cardBackTexture();
 
-  // Distribution depuis le sabot (montage uniquement).
+  // Une seule trajectoire par carte, y compris si un split décale la main.
   useLayoutEffect(() => {
     const group = outer.current;
     if (!group) return;
-    group.position.set(SHOE_POS[0], SHOE_POS[1] + 0.35, SHOE_POS[2]);
-    group.rotation.y = rotationY;
-    const tween = gsap.to(group.position, {
-      x: position[0],
-      y: position[1],
-      z: position[2],
-      duration: 0.45,
-      delay: dealDelay,
-      ease: "power2.out",
-    });
-    return () => {
-      tween.kill();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Déplacement vers une nouvelle position cible (hors montage initial).
-  useLayoutEffect(() => {
-    if (skipFirstMove.current) {
-      skipFirstMove.current = false;
+    const first = !mounted.current;
+    if (reduced) {
+      group.position.set(...position);
+      group.rotation.y = rotationY;
       return;
     }
-    const group = outer.current;
-    if (!group) return;
-    const move = gsap.to(group.position, {
-      x: position[0],
-      y: position[1],
-      z: position[2],
-      duration: 0.35,
-      ease: "power2.inOut",
-      overwrite: "auto",
-    });
-    const rotate = gsap.to(group.rotation, {
-      y: rotationY,
-      duration: 0.35,
-      ease: "power2.inOut",
-      overwrite: "auto",
-    });
-    return () => {
-      move.kill();
-      rotate.kill();
-    };
-  }, [position[0], position[1], position[2], rotationY]);
+    const tl = gsap.timeline({ delay: first ? dealDelay : 0 });
+    if (first) {
+      group.position.set(SHOE_POS[0], SHOE_POS[1] + .23, SHOE_POS[2]);
+      group.rotation.y = rotationY - .52;
+      tl.to(group.position, { x:position[0], z:position[2], duration:.52, ease:"power2.out" },0)
+        .to(group.position, { y:position[1]+.24, duration:.38, ease:"power1.in" },0)
+        .to(group.position, { y:position[1], duration:.18, ease:"power2.in" },.38)
+        .to(group.rotation, { y:rotationY+.04, duration:.44, ease:"power2.out" },0)
+        .to(group.rotation, { y:rotationY, duration:.13, ease:"sine.out" },.44);
+    } else {
+      tl.to(group.position,{x:position[0],y:position[1],z:position[2],duration:.32,ease:"power2.inOut"},0)
+        .to(group.rotation,{y:rotationY,duration:.32,ease:"power2.inOut"},0);
+    }
+    return () => { tl.kill(); };
+  },[position[0],position[1],position[2],rotationY,reduced]);
 
-  // Retournement de la carte.
   useLayoutEffect(() => {
     const flip = inner.current;
-    if (!flip) return;
-    const target = faceUp ? -Math.PI / 2 : Math.PI / 2;
-    if (firstFlip.current) {
-      firstFlip.current = false;
-      flip.rotation.x = Math.PI / 2; // distribuée face cachée
-      const tween = gsap.to(flip.rotation, {
-        x: target,
-        duration: 0.4,
-        delay: dealDelay + 0.4,
-        ease: "power2.inOut",
-      });
-      return () => {
-        tween.kill();
-      };
+    if(!flip) return;
+    const reveal = mounted.current;
+
+    flip.rotation.x = Math.PI/2;
+    flip.position.y = 0;
+    if(!faceUp) return;
+    if(reduced) {
+      flip.rotation.x = -Math.PI/2;
+      return;
     }
-    const tween = gsap
-      .timeline()
-      .to(flip.rotation, {
-        x: target,
-        duration: 0.72,
-        ease: "power2.inOut",
-        overwrite: "auto",
-      })
-      .to(flip.position, { y: 0.45, repeat: 1, yoyo: true, duration: 0.36, ease: "sine.out" }, 0);
-    return () => {
-      tween.kill();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [faceUp]);
+    const half = reveal ? .38 : .21;
+    const tl = gsap.timeline({delay:reveal ? 0 : dealDelay+.13});
+    tl.to(flip.position,{y:reveal ? .62 : .46,duration:half,ease:"sine.out"},0)
+      .to(flip.rotation,{x:-Math.PI/2,duration:half*2,ease:"power1.inOut"},0)
+      .to(flip.position,{y:0,duration:half,ease:"sine.in"},half);
+    return () => { tl.kill(); };
+  },[faceUp,reduced]);
+
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  },[]);
 
   return (
     <group ref={outer} scale={scale}>

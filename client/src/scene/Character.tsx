@@ -1,9 +1,12 @@
-﻿import { useMemo, useRef, type Ref } from "react";
+import {Expression,type Acting} from "./Expression";
+import {makeArm,animateGesture} from "./acting";
+import ProjectedLabel from "./ProjectedLabel";
+import {Glass} from "./Cocktails";
+import { useMemo, useRef, type Ref } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import {items} from "@blackjack/shared";
-import { AVATAR_SHIRT_COLORS } from "./layout";
+import {avatarColor, items, emotes,type Emote} from "@blackjack/shared";
 
 const ink = "#18182a",
   gold = "#ffc658",
@@ -16,14 +19,20 @@ const profiles = [
   { skin: "#c27b50", hair: "#2b2234", style: "cap" },
   { skin: "#f8c599", hair: "#943e28", style: "bob" },
 ];
+function profileAt(seat: number) {
+  const index = ((seat % profiles.length) + profiles.length) % profiles.length;
+  return profiles[index]!;
+}
 const host = { skin: "#f1ae7c", hair: "#282132", style: "dealer" };
 type Point = [number, number, number];
 
 // Les pièces rigides sont fusionnées séparément pour garder les articulations mobiles.
 function sculpt(seat: number | undefined, outfit?:string, walking=false) {
   const dealer = seat === undefined;
-  const { skin, hair, style } = seat === undefined ? host : profiles[seat]!;
-  const jacket = seat === undefined ? wine : items.find(i=>i.id===outfit)?.color??AVATAR_SHIRT_COLORS[seat]!;
+  const { skin, hair, style } = seat === undefined ? host : profileAt(seat);
+  const jacket = seat === undefined ? wine : items.find(i=>i.id===outfit)?.color??avatarColor(seat);
+  const track=outfit==="goldtn",pilot=outfit==="violet",navy=outfit==="jade",prince=outfit==="royal";
+  const black="#151221", neon="#55faff",ruby="#bb143e", honey="#f9b520";
   const parts: THREE.BufferGeometry[] = [];
   function add(shape: THREE.BufferGeometry, color: string, at: Point) {
     const geometry = shape.index ? shape.toNonIndexed() : shape;
@@ -32,10 +41,12 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
     const rgb = new Float32Array(geometry.getAttribute("position").count * 3);
     for (let i = 0; i < rgb.length; i += 3) tint.toArray(rgb, i);
     geometry.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
+    const surface=color===skin?1:color===hair?2:color===gold||color===honey?3:color===jacket||color===ink?4:0;
+    geometry.setAttribute("surface",new THREE.BufferAttribute(new Float32Array(rgb.length/3).fill(surface),1));
     parts.push(geometry);
   }
   function oval(color: string, at: Point, size: Point, tilt = 0) {
-    add(new THREE.SphereGeometry(1, 16, 12).scale(...size).rotateZ(tilt), color, at);
+    add(new THREE.SphereGeometry(1, size[0]>.24?26:14, size[1]>.22?18:10).scale(...size).rotateZ(tilt), color, at);
   }
   function link(color: string, a: Point, b: Point, r: number, end = r) {
     const start = new THREE.Vector3(...a);
@@ -53,29 +64,38 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
   }
 
   // Visage et cheveux, origine au centre de la tête.
-  oval(skin, [0, 0, 0], [0.318, 0.335, 0.298]);
-  oval(skin, [0, -0.116, 0.038], [0.284, 0.214, 0.256]);
+  // Surface continue des pommettes au menton pour éviter les coutures d’éclairage.
+  const skull=new THREE.SphereGeometry(1,36,26);
+  const coords=skull.getAttribute("position");
+  for(let i=0;i<coords.count;i++){
+    const x=coords.getX(i), y=coords.getY(i), z=coords.getZ(i);
+    const jaw=Math.max(0,-y);
+    const cheek=Math.exp(-((y+.34)**2)*12);
+    coords.setXYZ(i,x*(.318+.012*cheek-.018*jaw*jaw),y*.341,z*.298+.042*jaw*jaw);
+  }
+  skull.computeVertexNormals();
+  add(skull,skin,[0,0,0]);
   oval(hair, [0, 0.072, -0.084], [0.344, 0.33, 0.278]);
-  oval(hair, [0, 0.233, -0.005], [0.339, 0.18, 0.3]);
+  if(style !== "cap" || outfit) oval(hair, [0, 0.233, -0.005], [0.339, 0.18, 0.3]);
   for (const s of [-1, 1]) {
     oval(skin, [s * 0.311, -0.046, 0], [0.065, 0.095, 0.064]);
     oval("#d2785e", [s * 0.343, -0.046, 0.041], [0.023, 0.051, 0.022]);
     oval(hair, [s * 0.279, 0.107, 0.04], [0.06, 0.165, 0.135], s * 0.18);
     oval(dealer ? "#c8c0b7" : hair, [s * 0.284, 0.07, 0.111], [0.039, 0.102, 0.056], s * 0.18);
-    oval(hair, [s * 0.121, 0.085, 0.273], [0.082, 0.022, 0.021], s * 0.13);
     if (dealer) oval(hair, [s * 0.059, -0.14, 0.287], [0.076, 0.034, 0.029], -s * 0.24);
     if (style === "bun" || style === "bob")
       oval(gold, [s * 0.335, -0.143, 0.025], [0.031, 0.045, 0.031]);
   }
-  oval(skin, [0, -0.074, 0.304], [0.051, 0.045, 0.051]);
-  const smile = new THREE.QuadraticBezierCurve3(
-    new THREE.Vector3(-0.085, -0.165, 0.254),
-    new THREE.Vector3(0, -0.233, 0.276),
-    new THREE.Vector3(0.085, -0.165, 0.254),
-  );
-  add(new THREE.TubeGeometry(smile, 12, 0.013, 6, false), "#772f35", [0, 0, 0]);
-
-  if (style === "curls") {
+  oval(skin,[0,-.046,.293],[.034,.073,.028]);
+  oval(skin, [0, -0.078, 0.304], [0.045, 0.034, 0.044]);
+  for(const s of [-1,1]){
+    oval("#984c40",[s*.02,-.096,.333],[.009,.005,.006]);
+    for(let i=0;i<5;i++){
+      const a=i*.049;
+      oval(hair,[s*(.225-a*.68),.217+a*.33,-.184-a*.28],[.09,.135,.064],s*(.43+a));
+    }
+  }
+  if (style === "curls"&&!outfit) {
     for (let i = 0; i < 12; i++) {
       const a = (i * Math.PI) / 6;
       oval(
@@ -88,8 +108,8 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
     for (const s of [-1, 1])
       add(new THREE.TorusGeometry(0.098, 0.014, 6, 24), gold, [s * 0.123, -0.01, 0.305]);
     link(gold, [-0.032, 0, 0.309], [0.032, 0, 0.309], 0.012);
-  } else if (style === "cap") {
-    oval(jacket, [0, 0.236, -0.01], [0.362, 0.22, 0.337]);
+  } else if (style === "cap"&&!outfit) {
+    oval(jacket, [0, 0.236, -0.025], [0.375, 0.22, 0.36]);
     oval(ink, [0, 0.162, 0.245], [0.34, 0.04, 0.274]);
     oval(ink, [0, 0.452, 0], [0.046, 0.025, 0.046]);
     oval(ivory, [0, 0.282, 0.312], [0.064, 0.068, 0.015]);
@@ -97,7 +117,7 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
     oval(hair, [-0.057, 0.267, 0.164], [0.293, 0.115, 0.159], 0.27);
     oval(hair, [0.21, 0.227, 0.137], [0.126, 0.092, 0.15], -0.57);
     if (dealer) oval("#564151", [-0.034, 0.323, 0.224], [0.202, 0.034, 0.061], 0.26);
-    if (style === "bun") {
+    if (style === "bun"&&!outfit) {
       oval(gold, [0, 0.344, -0.166], [0.159, 0.062, 0.157]);
       oval(hair, [0, 0.47, -0.188], [0.187, 0.176, 0.171]);
     }
@@ -105,7 +125,7 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
       oval(hair, [0, -0.085, -0.155], [0.359, 0.296, 0.236]);
       for (const s of [-1, 1]) oval(hair, [s * 0.301, -0.05, 0.055], [0.085, 0.276, 0.139], s * 0.09);
     }
-    if (style === "phones") {
+    if (style === "phones"&&!outfit) {
       add(new THREE.TorusGeometry(0.378, 0.038, 8, 32, Math.PI).scale(1, 1.14, 1), ink, [0, 0, 0]);
       for (const s of [-1, 1]) {
         oval(ink, [s * 0.35, 0, 0], [0.079, 0.157, 0.143]);
@@ -114,13 +134,74 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
       }
     }
   }
-  const face = finish();
-  for (const s of [-1, 1]) {
-    oval(ivory, [s * 0.119, 0, 0.271], [0.062, 0.07, 0.031]);
-    oval("#291b28", [s * 0.115, -0.004, 0.296], [0.043, 0.056, 0.022]);
-    oval("#ffffff", [s * 0.115 - 0.01, 0.017, 0.317], [0.014, 0.016, 0.006]);
+  function pipe(color:string,points:Point[],r:number){
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),14,r,6,false),color,[0,0,0])
   }
-  const eyes = finish();
+  function box(color:string,p:Point,w:number,h:number,d:number,tilt=0){
+    add(new THREE.BoxGeometry(w,h,d).rotateZ(tilt),color,p);
+  }
+  if(track){
+    // Casquette structurée et visière bicolore.
+    oval(black,[0,.265,-.01],[.386,.244,.381]);
+    oval(honey,[0,.21,.265],[.36,.046,.265]);
+    oval(black,[0,.222,.28],[.343,.042,.254]);
+    oval(gold,[0,.5,-.01],[.041,.03,.041]);
+    for(const side of [-1,1]){
+      pipe(honey,[[0,.51,0],[side*.206,.465,.05],[side*.357,.356,.09],[side*.372,.26,.1]],.011);
+      oval(honey,[side*.138,.005,.329],[.147,.098,.039],side*.1);
+      oval(black,[side*.138,.009,.344],[.133,.086,.038],side*.1);
+    }
+    box(gold,[0,.028,.358],.096,.021,.022);
+    box(gold,[0,.354,.354],.125,.065,.028);
+  }else if(navy){
+    oval(ink,[0,.215,.23],[.382,.05,.255]);
+    oval(ivory,[0,.324,0],[.419,.195,.38]);
+    oval(ink,[0,.253,.02],[.397,.092,.373]);
+    oval(gold,[0,.321,.37],[.08,.089,.028]);
+    link(ink,[0,.362,.399],[0,.267,.399],.011);
+    pipe(ink,[[-.05,.31,.399],[0,.28,.399],[.05,.31,.399]],.01);
+  }else if(pilot){
+    oval("#351b68",[0,.105,-.099],[.418,.405,.395]);
+    oval(neon,[0,.049,.254],[.372,.159,.124]);
+    oval("#28104e",[0,.053,.27],[.362,.14,.123]);
+    for(const side of [-1,1]){
+      oval(neon,[side*.133,.037,.383],[.054,.02,.014],side*.22);
+      oval(jacket,[side*.389,.075,0],[.084,.18,.17]);
+      oval(neon,[side*.458,.075,0],[.026,.108,.103]);
+      link(ink,[side*.356,.173,0],[side*.422,.529,0],.017);
+      oval(neon,[side*.422,.53,0],[.057,.057,.057])
+    }
+  }else if(prince){
+    oval(ruby,[0,.34,0],[.364,.217,.344]);
+    oval(ivory,[0,.242,.027],[.403,.093,.376]);
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      pipe(gold,[[.354*Math.cos(a),.31,.35*Math.sin(a)],[.28*Math.cos(a),.485,.28*Math.sin(a)],[0,.56,0]],.023)
+    }
+    add(new THREE.OctahedronGeometry(.088),gold,[0,.59,0])
+  }
+  // Mèches en relief suivant le volume du crâne, avec des reflets irréguliers.
+  if(!pilot&&style!=="curls"&&style!=="bob"){
+    const highlight="#"+new THREE.Color(hair).lerp(new THREE.Color("#db9578"),.047).getHexString();
+    for(let i=-6;i<=6;i++){
+      const n=i/7, height=Math.sqrt(1-.8*n*n);
+      const arc:Point[]=[];
+      for(let j=0;j<=5;j++){
+        const angle=.27+j*.32;
+        arc.push([n*.305+.032*Math.sin(angle*2+n),.079+height*.33*Math.cos(angle),-.086-height*.278*Math.sin(angle)]);
+      }
+      pipe(i%3?hair:highlight,arc,.006);
+    }
+  }
+  const face = finish();
+  oval(ivory,[0,0,0],[.062,.056,.031]);
+  const white=finish();
+  oval(seat===2||seat===4?"#285350":"#673928",[0,-.004,.025],[.039,.044,.022]);
+  oval("#170f20",[0,-.005,.04],[.024,.029,.012]);
+  oval("#ffffff",[-.01,.012,.053],[.01,.011,.006]);
+  const iris=finish();
+  oval(hair,[0,0,0],[.075,.016,.02]);
+  const brow=finish();
 
   // Le bassin sert de pivot pour l'inclinaison du haut du corps.
   const standing=dealer||walking;
@@ -136,12 +217,55 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
     link(ink, knee, heel, 0.102, 0.082);
     oval("#201929", [x, 0.093, heel[2] + 0.057], [0.115, 0.096, 0.187]);
     oval(dealer ? "#54383a" : ivory, [x, 0.045, heel[2] + 0.057], [0.117, 0.03, 0.19]);
+    if(!track&&!dealer){
+      for(let j=0;j<3;j++)box(ivory,[x,.181-j*.008,heel[2]+.086+j*.037],.102,.008,.014);
+      oval(jacket,[x,.113,heel[2]-.099],[.085,.033,.036]);
+    }
+    if(track){
+      // Liserés latéraux, semelle à bulles et cage ondulée des sneakers.
+      for(const d of [-.032,.032])pipe(honey,[[x+s*.117,hip,d],[x+s*.106,knee[1],knee[2]+d],[x+s*.085,.15,heel[2]+d]],.012);
+      const z=heel[2];
+      oval(black,[x,.062,z+.068],[.129,.065,.221]);
+      oval(honey,[x,.113,z+.069],[.132,.086,.214]);
+      oval(black,[x,.09,z+.197],[.123,.041,.092]);
+      oval(honey,[x,.134,z+.19],[.11,.034,.081]);
+      for(let j=0;j<4;j++){
+        const a=z-.057+j*.066;
+        oval(ivory,[x+s*.117,.058,a],[.012,.02,.027]);
+        pipe(ink,[[x+s*.126,.105,a],[x+s*.101,.146,a+.022],[x+s*.063,.178,a+.006],[x,.196,a+.024]],.01);
+      }
+      for(let j=0;j<3;j++)box(ivory,[x,.194-j*.008,z+.072+j*.04],.121,.013,.017);
+    }
+    if(pilot)oval(neon,[x,.067,heel[2]+.057],[.124,.037,.202]);
+    if(navy||prince)link(navy?jacket:gold,[x,.13,heel[2]],[x,.218,heel[2]],.106);
     feet.push(finish().translate(0,-hip,0));
   }
   link(jacket, [0, 0, 0], [0, 0.5, 0], 0.245, 0.315);
   oval(jacket, [0, 0.486, 0], [0.337, 0.151, 0.302]);
   link(skin, [0, 0.56, 0], [0, 0.76, 0], 0.139);
   link(ink, [0, 0, 0], [0, 0.07, 0], 0.252);
+  if(!dealer&&!outfit){
+   // Écusson du club et passepoil sur le sweat de départ.
+   link(ink,[0,.115,.26],[0,.52,.313],.008);
+   link(gold,[0,.405,.309],[0,.45,.316],.013);
+   for(const s of [-1,1]){
+    pipe(ink,[[s*.21,.245,.178],[s*.177,.2,.207],[s*.129,.153,.236]],.012);
+    pipe(ivory,[[s*.074,.53,.304],[s*.076,.411,.321],[s*.087,.343,.315]],.008);
+    oval(gold,[s*.087,.343,.315],[.012,.025,.012]);
+    pipe(ink,[[s*.154,.19,-.225],[s*.101,.21,-.255],[0,.126,-.274]],.014);
+    pipe(ivory,[[s*.154,.19,-.232],[s*.101,.21,-.264],[0,.126,-.286]],.006);
+   }
+   for(const x of [-.045,.045])oval(ivory,[x,.294,-.29],[.054,.051,.016]);
+   add(new THREE.ConeGeometry(.097,.115,20).scale(1,1,.22),ivory,[0,.356,-.297]);
+   link(ivory,[0,.233,-.286],[0,.296,-.293],.036,.01);
+  }
+  if(!dealer){
+    for(const s of [-1,1]){
+      pipe(jacket,[[s*.21,.122,-.137],[s*.243,.174,-.11],[s*.217,.185,.15]],.013);
+      pipe(ink,[[s*.236,.293,-.168],[s*.246,.39,-.178],[s*.187,.522,-.245]],.006);
+      pipe(jacket,[[s*.155,.09,-.21],[s*.12,.105,-.231],[s*.06,.116,-.252]],.011);
+    }
+  }
   link(ivory, [0, 0.59, 0], [0, 0.672, 0], 0.204, 0.183);
   for (const s of [-1, 1]) {
     if (dealer) {
@@ -162,6 +286,61 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
     oval(ink, [0, 0.571, -0.228], [0.222, 0.103, 0.119]);
     link(ivory, [0, 0.079, 0], [0, 0.11, 0], 0.264);
   }
+  if(track){
+    link(black,[0,.558,0],[0,.68,0],.238,.217);
+    link(black,[0,.065,.252],[0,.553,.316],.019);
+    link(black,[0,.064,0],[0,.119,0],.269);
+    pipe(gold,[[-.196,.595,.201],[-.168,.447,.295],[0,.301,.321],[.168,.447,.295],[.196,.595,.201]],.022);
+    add(new THREE.CylinderGeometry(.065,.065,.028,12).rotateX(Math.PI/2),gold,[0,.251,.33]);
+    box(ink,[0,.252,.35],.045,.04,.01);
+    for(const s of [-1,1]){
+      link(black,[0,.359,-.32],[s*.263,.515,-.225],.036);
+      link(black,[s*.116,.161,.247],[s*.213,.291,.204],.015)
+    }
+    // Petit crocodile brodé, avec gueule ouverte et queue recourbée.
+    for(const side of [1,-1]){
+      const k=side===1?.59:1.55,ox=side===1?-.136:0,oy=side===1?.48:.45,z=side===1?.317:-.389;
+      oval("#084832",[ox,oy,z],[.09*k,.029*k,.018]);
+      link("#084832",[ox+.04*k,oy,z],[ox+.135*k,oy+.024*k,z],.024*k,.012*k);
+      link("#084832",[ox+.04*k,oy,z],[ox+.128*k,oy-.012*k,z],.016*k,.009*k);
+      pipe("#084832",[[ox-.05*k,oy,z],[ox-.105*k,oy+.005*k,z],[ox-.134*k,oy+.052*k,z]],.012*k);
+      for(const dir of [-1,1])link("#084832",[ox+.049*k*dir,oy,z],[ox+.063*k*dir,oy-.042*k,z],.012*k);
+      oval(ivory,[ox+.064*k,oy+.022*k,z+.017*side],[.009*k,.009*k,.008]);
+    }
+  }else if(navy){
+    for(const s of [-1,1]){
+      box(ivory,[s*.108,.463,.298],.107,.306,.045,s*-.58);
+      for(let j=0;j<3;j++)oval(gold,[s*.111,.177+j*.082,.28],[.024,.024,.021]);
+      box(ink,[s*.283,.586,0],.158,.048,.224)
+    }
+    oval(ruby,[0,.578,.356],[.06,.107,.041]);
+    pipe(ivory,[[-.19,.429,-.322],[0,.261,-.302],[.19,.429,-.322]],.026)
+  }else if(pilot){
+    box(ink,[0,.34,-.337],.458,.461,.243);
+    for(const s of [-1,1]){
+      link("#613aac",[s*.222,.114,-.411],[s*.222,.607,-.411],.091);
+      link(neon,[s*.222,.122,-.411],[s*.222,.164,-.411],.098)
+    }
+    box(ink,[0,.379,.297],.332,.205,.083);
+    for(let i=-1;i<=1;i++)box(i?neon:"#ff62cf",[i*.084,.379,.341],.051,.105,.018);
+    link(neon,[0,.086,0],[0,.14,0],.279);
+  }else if(prince){
+    for(let j=0;j<13;j++){
+      const a=1.48+3.32*j/12;
+      const edge=j===0||j===12;
+      link(edge?gold:j%2?"#a21439":ruby,[.307*Math.sin(a),.502,.307*Math.cos(a)-.04],[.525*Math.sin(a),-.265,.52*Math.cos(a)-.09],.063,.083);
+    }
+    for(let j=0;j<20;j++){
+      const a=j*Math.PI/10;
+      oval(ivory,[.316*Math.cos(a),.546,.312*Math.sin(a)],[.105,.107,.104]);
+    }
+    for(const s of [-1,1]){
+
+      oval(gold,[s*.335,.499,0],[.142,.092,.171]);
+    }
+    add(new THREE.OctahedronGeometry(.098),ruby,[0,.497,.424]);
+    for(let i=0;i<3;i++)oval(ink,[0,.158+i*.09,.284+i*.013],[.025,.025,.02]);
+  }
   const chest = finish();
 
   function arm(s: number) {
@@ -171,14 +350,73 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
     oval(sleeve, [0, 0, 0], [0.123, 0.133, 0.123]);
     link(sleeve, [0, 0, 0], elbow, 0.121, 0.092);
     oval(sleeve, elbow, [0.097, 0.097, 0.097]);
+    if(track||navy||pilot||prince){
+      const trim=pilot?neon:navy?ivory:prince?gold:black;
+      for(const d of [-.035,.035])pipe(trim,[[s*.063,.11,d],[s*.143,-.116,.028+d],[s*.166,-.292,.059+d]],.016)
+    }
+    const upper=finish();
     link(sleeve, elbow, cuff, 0.098, 0.077);
     link(ink, [s * 0.04, cuff[1], 0.304], cuff, 0.085, 0.085);
     link(gold, [s * 0.04, cuff[1], 0.328], [s * 0.038, cuff[1], 0.345], 0.087);
     oval(skin, [s * 0.024, cuff[1], 0.436], [0.092, 0.07, 0.108]);
     oval(skin, [-s * 0.044, cuff[1] + 0.025, 0.425], [0.044, 0.045, 0.065]);
-    return finish();
+    if(track||navy||pilot||prince){
+      const trim=pilot?neon:navy?ivory:prince?gold:black;
+      for(const d of [-.035,.035]){
+        pipe(trim,[[s*.166,-.292,.059+d],[s*.136,-.218,.33+d]],.016)
+      }
+    }
+    return {upper,elbow,lower:finish().translate(-elbow[0],-elbow[1],-elbow[2])};
   }
-  return { hip, face, eyes, waist,feet, chest, left: arm(-1), right: arm(1) };
+  return { hip, face, white,iris,brow, waist,feet, chest, left: arm(-1), right: arm(1) };
+}
+
+// Rosace imprimée derrière les épaules, dans le repère du personnage.
+function VictoryAura() {
+  const uniforms = useMemo(() => ({ uTime: {value:0} }), []);
+  useFrame((_, dt) => {
+    uniforms.uTime.value += dt;
+  });
+  return (
+    <mesh position={[0,1.49,-.55]}>
+      <planeGeometry args={[4.8,4.8]}/>
+      <shaderMaterial transparent depthWrite={false} uniforms={uniforms}
+        vertexShader={`
+          varying vec2 vUv;
+          void main(){
+            vUv=uv;
+            gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+          }
+        `}
+        fragmentShader={`
+          varying vec2 vUv;
+          uniform float uTime;
+          void main(){
+            vec2 p=vUv-.5;
+            float t=min(uTime,3.);
+            float a=atan(p.y,p.x)+.18*t;
+            float r=length(p);
+            float ray=fract(a*7.63944);
+            float k=floor(a*7.63944);
+            float lengthFactor=fract(sin(k*41.7)*178.36);
+            float wedge=1.-abs(2.*ray-1.);
+            float edge=.19+wedge*(.08+.21*lengthFactor);
+            float tip=1.-smoothstep(edge-.006,edge,r);
+            float spoke=abs(fract(a*.795775)-.5)*2.;
+            float star=1.-smoothstep(.135,.139,r-.15*spoke*spoke);
+            float dots=1.-smoothstep(.22,.31,length(fract(p*86.)-.5));
+            vec3 color=mix(vec3(.23,.05,.47),vec3(.92,.10,.53),wedge);
+            color=mix(color,vec3(1.,.72,.16),star);
+            color*=1.-dots*.38;
+            color=mix(color,vec3(1.,.93,.62),step(.954,wedge));
+            float alpha=max(tip,star)*(1.-smoothstep(2.4,3.,uTime));
+            if(alpha<.01) discard;
+            gl_FragColor=vec4(color,alpha);
+          }
+        `}
+      />
+    </mesh>
+  );
 }
 
 function VictoryShades({ reduced }: { reduced: boolean }) {
@@ -221,38 +459,91 @@ function VictoryShades({ reduced }: { reduced: boolean }) {
 export type Reaction = "win" | "lose" | "push" | "wait";
 export const reactionFor = (net: number): Reaction => (net > 0 ? "win" : net < 0 ? "lose" : "push");
 
+export type ChessPose = { gaze:number; reach:number; x:number; z:number; lift:number; side:number };
 interface CharacterProps {
+  chess?: ChessPose;
   outfit?:string;extra?:string;stride?:{current:number};drink?:string;
+  gesture?:Emote;
+  portrait?:boolean;
   reaction?: Reaction;
   seat?: number;
+  /** Place serveur pour le portrait, indépendante de la place caméra locale. */
+  profileSeat?: number;
   leanRef: Ref<THREE.Group>;
   headRef: Ref<THREE.Group>;
   armRef?: Ref<THREE.Group>;
 }
 
+// Coordonnées locales pour que le grain suive les articulations et reste stable à distance.
+function finishSurface(shader:THREE.WebGLProgramParametersWithUniforms){
+ const vary="varying float kind; varying vec3 localPos;\n";
+ shader.vertexShader="attribute float surface; "+vary+shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nkind=surface;localPos=position;");
+ shader.fragmentShader=vary+shader.fragmentShader.replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
+  vec2 tex=vec2(localPos.x+localPos.z*.77,localPos.y)*310.;
+  float fade=1.-smoothstep(1.,4.,length(fwidth(tex)));
+  float thread=sin(tex.x)*cos(tex.y)*fade;
+  float sheen=1.-abs(dot(normalize(vViewPosition),normalize(vNormal)));
+  if(kind>.5&&kind<1.5){
+    diffuseColor.rgb*=vec3(1.,.945,.91)+.13*sheen;
+    float cheeks=smoothstep(.03,.13,abs(localPos.x))*(1.-smoothstep(.09,.185,abs(localPos.y+.09)))*smoothstep(.155,.245,localPos.z);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(1.05,.82,.83),cheeks);
+    roughnessFactor=.53;
+  }else if(kind>1.5&&kind<2.5){
+    diffuseColor.rgb*=.88+.20*fade*sin(tex.x*.47+sin(tex.y*.04))+sheen*.29;
+    roughnessFactor=.46;
+  }else if(kind>2.5&&kind<3.5){
+    roughnessFactor=.24;
+  }else if(kind>3.5){
+    diffuseColor.rgb*=.84+.18*thread+.18*sheen+.047*sin(localPos.y*87.+4.*sin(18.*localPos.x));
+    roughnessFactor=.83+.1*thread;
+  }`).replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nif(kind>2.5&&kind<3.5)metalnessFactor=.52;");
+}
 function Part({ geometry }: { geometry: THREE.BufferGeometry }) {
   return (
     <mesh geometry={geometry} castShadow>
-      <meshStandardMaterial vertexColors roughness={0.69} emissive={[0.024, 0.016, 0.021]} />
+      <meshStandardMaterial onBeforeCompile={finishSurface} vertexColors roughness={0.69} emissive={[0.024, 0.016, 0.021]} />
     </mesh>
   );
 }
 
-export default function Character({ outfit,extra,stride,drink,seat, leanRef, headRef, armRef, reaction }: CharacterProps) {
-  const model = useMemo(() => sculpt(seat,outfit,!!stride), [seat,outfit,stride]);
+export default function Character({ chess,portrait,outfit,extra,stride,drink,gesture,seat,profileSeat, leanRef, headRef, armRef, reaction }: CharacterProps) {
+  const modelSeat = profileSeat ?? seat;
+  const model = useMemo(() => sculpt(modelSeat,outfit,!!stride), [modelSeat,outfit,stride]);
  const feet=useRef<Array<THREE.Group|null>>([]);
   const sway = useRef<THREE.Group>(null);
   const nod = useRef<THREE.Group>(null);
   const left = useRef<THREE.Group>(null);
   const right = useRef<THREE.Group>(null);
   const reduced = useMemo(() => matchMedia("(prefers-reduced-motion: reduce)").matches, []);
-  const eyes = useRef<THREE.Group>(null);
+  const glass=useRef<THREE.Group>(null);
+  const sip=useRef(0);
+  const victoryTime=useRef(0);
+  const leftFore=useRef<THREE.Group>(null),rightFore=useRef<THREE.Group>(null);
+  const chessInverse=useMemo(()=>new THREE.Matrix4(),[]);
+  const chessHand=useMemo(()=>new THREE.Vector3(),[]);
+  const arms=useMemo(()=>[makeArm(-1),makeArm(1)],[]);
+  const acting=useRef<Acting>({t:0,amount:0,sip:0}).current;
   useFrame(({ clock }, delta) => {
     const body = sway.current,
       head = nod.current,
       a = left.current,
       b = right.current;
+    if(acting.gesture!==gesture){acting.gesture=gesture;acting.t=0}
+    acting.t+=delta;
+    victoryTime.current = reaction === "win" ? victoryTime.current + delta : 0;
+    acting.reaction=reaction;
+    acting.sip=0;
+    const phase=acting.t;
+    acting.amount=gesture?(reduced?1:THREE.MathUtils.smoothstep(phase,0,.24)*(gesture===emotes[2]?1:1-THREE.MathUtils.smoothstep(phase,2.7,3.09))):0;
+    if(leftFore.current&&rightFore.current){
+      leftFore.current.quaternion.identity();rightFore.current.quaternion.identity();
+    }
     if (body && head && a && b && !reduced) {
+      body.rotation.y=0;
+      if(gesture){
+        a.rotation.set(0,0,0);b.rotation.set(0,0,0);
+        head.rotation.set(0,0,0);body.rotation.set(0,0,0);body.position.y=0;
+      }
       const time = clock.elapsedTime + (seat ?? 0) * 0.62;
       const beat = Math.sin(time * 8);
       const win = reaction === "win",
@@ -260,16 +551,18 @@ export default function Character({ outfit,extra,stride,drink,seat, leanRef, hea
         tie = reaction === "push",
         wait = reaction === "wait";
       const move = (v: number, target: number) => THREE.MathUtils.damp(v, target, 10, delta);
-      body.rotation.z = move(body.rotation.z, win ? 0.23 * beat : loss ? -0.09 : 0);
-      body.rotation.x = move(body.rotation.x, loss ? 0.28 : wait ? 0.14 : win ? -0.12 : 0);
+      // Pose JoJo : corps cambré en arrière, poitrine ouverte, tête levée vers le ciel.
+      const winPose = win ? THREE.MathUtils.smoothstep(Math.sin(time * 2.4), -1, 1) : 0;
+      body.rotation.z = move(body.rotation.z, win ? 0.16 * beat * (1 + winPose * 0.4) : loss ? -0.09 : 0);
+      body.rotation.x = move(body.rotation.x, loss ? 0.28 : wait ? 0.14 : win ? -0.34 - 0.08 * winPose : 0);
       body.position.y = move(
         body.position.y,
-        win ? 0.092 * Math.abs(beat) : tie ? 0.055 * (1 + Math.sin(time * 5)) : 0,
+        win ? 0.14 * Math.abs(beat) + 0.05 * winPose : tie ? 0.055 * (1 + Math.sin(time * 5)) : 0,
       );
-      head.rotation.z = move(head.rotation.z, tie ? 0.32 : win ? -0.18 * beat : 0);
-      head.rotation.x = move(head.rotation.x, loss ? 0.36 : win ? -0.12 : wait ? 0.07 * beat : 0);
-      head.rotation.y = move(head.rotation.y, loss ? 0.24 * Math.sin(time * 6) : 0);
-      // Bras levés en rythme, main sur le front ou paumes ouvertes.
+      head.rotation.z = move(head.rotation.z, tie ? 0.32 : win ? -0.28 * beat : 0);
+      head.rotation.x = move(head.rotation.x, loss ? 0.36 : win ? -0.42 - 0.1 * winPose : wait ? 0.07 * beat : 0);
+      head.rotation.y = move(head.rotation.y, loss ? 0.24 * Math.sin(time * 6) : win ? 0.18 * Math.sin(time * 1.8) : .084*Math.sin(time*1.35));
+      // Bras en V très haut, poings serrés — pose de victoire dramatique style anime.
       for (const [arm, sign] of [
         [a, -1],
         [b, 1],
@@ -277,13 +570,13 @@ export default function Character({ outfit,extra,stride,drink,seat, leanRef, hea
         const facePalm = loss && sign === 1;
         arm.rotation.x = move(
           arm.rotation.x,
-          win ? -1.63 + 0.32 * beat * sign : facePalm ? -1.92 : tie ? -0.55 : wait ? -0.24 : 0,
+          win ? -2.55 + 0.22 * beat * sign : facePalm ? -1.92 : tie ? -0.55 : wait ? -0.24 : 0,
         );
         arm.rotation.z = move(
           arm.rotation.z,
-          win ? sign * (0.61 + 0.28 * beat) : facePalm ? 0.48 : tie ? sign * 1.35 : 0,
+          win ? sign * (1.05 + 0.18 * beat + 0.12 * winPose) : facePalm ? 0.48 : tie ? sign * 1.35 : 0,
         );
-        arm.rotation.y = move(arm.rotation.y, facePalm ? -0.62 : tie ? sign * 0.65 : 0);
+        arm.rotation.y = move(arm.rotation.y, win ? sign * 0.22 * winPose : facePalm ? -0.62 : tie ? sign * 0.65 : 0);
       }
     }
     if(stride){
@@ -294,13 +587,60 @@ export default function Character({ outfit,extra,stride,drink,seat, leanRef, hea
         body.position.y=Math.abs(step)*.055;
        }
     }
-    const t = (clock.elapsedTime + (seat ?? 5) * 0.81) % 4.7;
-    if (eyes.current) eyes.current.scale.y = Math.min(1, 0.06 + Math.abs(t - 0.09) * 12);
+    if(body&&head&&a&&b&&!reduced){
+      body.scale.y=1+.009*Math.sin(clock.elapsedTime*2.7+(seat??0));
+      if(gesture&&leftFore.current&&rightFore.current){
+        animateGesture(acting,body,head,(s,x,y,z)=>arms[s<0?0:1](s<0?a:b,s<0?leftFore.current!:rightFore.current!,x,y,z,acting.amount));
+        if(stride&&gesture.id==="dance")feet.current.forEach((g,i)=>{if(g)g.rotation.x+=acting.amount*.46*Math.max(0,(i?1:-1)*Math.sin(phase*6))})
+      }
+      // Préparation, pose tenue, puis retour à la célébration normale.
+      const t = victoryTime.current;
+      if(t>0 && t<3.12 && !gesture && leftFore.current && rightFore.current){
+        const { smoothstep, lerp } = THREE.MathUtils;
+        const snap = smoothstep(t,.28,.66);
+        const mix = smoothstep(t,0,.24) * (1-smoothstep(t,2.52,3.12));
+        body.rotation.y=lerp(0,-.42*snap,mix);
+        body.rotation.x=lerp(body.rotation.x,.16-.29*snap,mix);
+        body.rotation.z=lerp(body.rotation.z,-.12+.32*snap,mix);
+        body.position.y=lerp(body.position.y,-.045+.125*snap,mix);
+        head.rotation.y=lerp(head.rotation.y,.43*snap,mix);
+        head.rotation.x=lerp(head.rotation.x,.22-.04*snap,mix);
+        head.rotation.z=lerp(head.rotation.z,-.32*snap,mix);
+        arms[0]!(a,leftFore.current,-.13-.27*snap,.04+.42*snap,.33+.04*snap,mix);
+        arms[1]!(b,rightFore.current,.18+.18*snap,-.12+.16*snap,.29+.39*snap,mix);
+      }
+      if(glass.current)glass.current.visible=!gesture;
+      if(drink&&!gesture){
+        sip.current+=delta;
+        const raise=THREE.MathUtils.smoothstep(sip.current,0,.62)*(1-THREE.MathUtils.smoothstep(sip.current,1.35,1.98));
+        acting.sip=raise;
+        if(raise>0){
+         b.rotation.x=-.19-.87*raise;b.rotation.y=-.63*raise;b.rotation.z=.05*raise;
+         head.rotation.x=-.18*raise;head.rotation.y=.18*raise;
+         if(glass.current)glass.current.rotation.x=.18+.54*raise;
+        }
+      }else if(!drink)sip.current=0;
+    }
+    if(chess && body && head && a && b && leftFore.current && rightFore.current){
+      const {reach,x,z,lift,side}=chess;
+      const lean = Math.max(0,z-.63)*reach;
+      body.position.z=lean;
+      body.rotation.set(.055+.19*reach,side*.08*reach,0);
+      head.rotation.set(.19-.1*reach,chess.gaze*(1-reach)+(reduced?0:Math.sin(clock.elapsedTime*1.7)*.065+x*reach*.55),0);
+      body.updateMatrix();
+      const target=chessHand.set(x,1.10+lift-model.hip,z).applyMatrix4(chessInverse.copy(body.matrix).invert());
+      for(const sign of [-1,1]){
+        const m=side===sign?reach:0;
+        arms[sign<0?0:1]!(sign<0?a:b,sign<0?leftFore.current:rightFore.current,THREE.MathUtils.lerp(sign*.31,target.x,m),THREE.MathUtils.lerp(-.056,target.y-.474,m),THREE.MathUtils.lerp(.365-lean*.75,target.z,m),1);
+      }
+    }
   });
   return (
     <>
+      {gesture&&!portrait&&<ProjectedLabel position={[0,stride?3.29:2.52,0]} distanceFactor={10} layer={24}><div key={gesture.id} className="emote-pop" data-act={gesture.id}>{gesture.icon}</div></ProjectedLabel>}
       <Part geometry={model.waist} />
 {model.feet.map((part,i)=><group position-y={model.hip} key={i} ref={g=>{feet.current[i]=g}}><Part geometry={part}/></group>)}
+      {reaction === "win" && !portrait && !reduced && <VictoryAura />}
       <group ref={leanRef} position-y={model.hip}>
         <group ref={sway}>
           <Part geometry={model.chest} />
@@ -309,25 +649,25 @@ export default function Character({ outfit,extra,stride,drink,seat, leanRef, hea
             position={[0, 0.975, 0.036]}
             rotation-x={seat === undefined ? -0.13 : 0.09}
           >
-            <group ref={nod}>
+            <group ref={nod} scale={seat===undefined?.93:.89}>
               <Part geometry={model.face} />
 {extra==="hat"&&<group position-y={.45}>{[.44,.29,.298].map((r,i)=><mesh key={i} position-y={[0,.18,.072][i]}><cylinderGeometry args={[r,r,[.052,.36,.078][i],24]}/><meshStandardMaterial color={i===2?"#b66aff":"#19132c"}/></mesh>)}</group>}
 {extra==="crown"&&<group position-y={.41}><mesh><cylinderGeometry args={[.365,.34,.15,24]}/><meshStandardMaterial color="#ffca42"/></mesh>{Array.from({length:8},(_,i)=><group key={i} rotation-y={i*Math.PI/4}><mesh position={[0,.138,.31]}><coneGeometry args={[.11,.22,6]}/><meshStandardMaterial color="#ffbf31"/></mesh><mesh position={[0,0,.355]}><octahedronGeometry args={[.054]}/><meshBasicMaterial color="#fc2451"/></mesh></group>)}</group>}
-              {reaction === "win" && <VictoryShades reduced={reduced} />}
-              <group ref={eyes} position-y={-0.012}>
-                <Part geometry={model.eyes} />
-              </group>
+              {(reaction === "win"||gesture?.id==="dance") && outfit!=="goldtn" && <VictoryShades reduced={reduced} />}
+              <Expression acting={acting} seat={modelSeat} white={<Part geometry={model.white}/>} iris={<Part geometry={model.iris}/>} brow={<Part geometry={model.brow}/>} reduced={reduced}/>
             </group>
           </group>
           <group ref={armRef} position={[-0.319, 0.474, 0]}>
             <group ref={left}>
-              <Part geometry={model.left} />
+              <Part geometry={model.left.upper} />
+              <group ref={leftFore} position={model.left.elbow}><Part geometry={model.left.lower}/></group>
             </group>
           </group>
           <group position={[0.319, 0.474, 0]}>
             <group ref={right}>
-              <Part geometry={model.right} />
-{drink&&<group position={[.03,-.103,.46]}><mesh><cylinderGeometry args={[.1,.07,.224,16]}/><meshStandardMaterial color={drink} emissive={drink} emissiveIntensity={.42}/></mesh><mesh position={[.055,.16,0]} rotation-z={-.25}><cylinderGeometry args={[.012,.012,.16,6]}/><meshBasicMaterial color="white"/></mesh></group>}
+              <Part geometry={model.right.upper} />
+              <group ref={rightFore} position={model.right.elbow}><Part geometry={model.right.lower}/></group>
+{drink&&<group ref={glass} position={[.026,-.145,.453]} rotation-x={.18}><Glass id={drink}/></group>}
             </group>
           </group>
         </group>
@@ -335,5 +675,3 @@ export default function Character({ outfit,extra,stride,drink,seat, leanRef, hea
     </>
   );
 }
-
-

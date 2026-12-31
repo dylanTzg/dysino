@@ -1,18 +1,28 @@
-﻿import { useEffect, useState } from "react";
-import { muted, mute, sfx } from "../net/sfx";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  DEFAULT_MUSIC_VOLUME,
+  getAudioState,
+  mute,
+  setMusicEnabled,
+  setMusicVolume,
+  setSfxVolume,
+  subscribeAudio,
+  sfx,
+} from "../net/sfx";
+
+function useAudioState() {
+  return useSyncExternalStore(subscribeAudio, getAudioState, getAudioState);
+}
 
 export function SoundButton() {
-  const [off, setOff] = useState(muted);
+  const { muted: off } = useAudioState();
   return (
     <button
       className="sound-button"
       type="button"
       aria-label={off ? "Activer les sons" : "Couper les sons"}
       title={off ? "Activer les sons" : "Couper les sons"}
-      onClick={() => {
-        mute(!off);
-        setOff(!off);
-      }}
+      onClick={() => mute(!off)}
     >
       <svg
         viewBox="0 0 24 24"
@@ -27,6 +37,133 @@ export function SoundButton() {
         <path d={off ? "M16 10L21 15M21 10L16 15" : "M16 9Q19 12 16 15M19 6Q25 12 19 18"} />
       </svg>
     </button>
+  );
+}
+
+/** Contrôle commun à l'accueil, au salon et aux tables. */
+export function MusicControls() {
+  const state = useAudioState();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const enabled = state.musicEnabled && !state.muted && state.musicVolume > 0;
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  function toggleMusic() {
+    if (state.muted) {
+      mute(false);
+      if (!state.musicEnabled) setMusicEnabled(true);
+      if (state.musicVolume <= 0) setMusicVolume(DEFAULT_MUSIC_VOLUME);
+    } else if (state.musicEnabled && state.musicVolume > 0) {
+      setMusicEnabled(false);
+    } else {
+      setMusicEnabled(true);
+      if (state.musicVolume <= 0) setMusicVolume(DEFAULT_MUSIC_VOLUME);
+    }
+  }
+
+  return (
+    <div className="music-controls" ref={root}>
+      <button
+        type="button"
+        className="music-toggle"
+        aria-label={enabled ? "Couper la musique" : "Activer la musique"}
+        aria-pressed={enabled}
+        title={enabled ? "Couper la musique" : "Activer la musique"}
+        onClick={toggleMusic}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M9 18V5l10-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="16" cy="16" r="3" />
+          {!enabled && <path d="M3 3l18 18" />}
+        </svg>
+      </button>
+      <button
+        type="button"
+        className="music-settings"
+        aria-label={open ? "Fermer les réglages audio" : "Ouvrir les réglages audio"}
+        aria-expanded={open}
+        title="Réglages audio"
+        onClick={() => setOpen((value) => !value)}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6" />
+        </svg>
+      </button>
+      {open && (
+        <div className="audio-panel" role="group" aria-label="Réglages audio">
+          <strong>Ambiance sonore</strong>
+          <label>
+            <span>
+              Musique <output>{Math.round(state.musicVolume * 100)} %</output>
+            </span>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value={state.musicVolume}
+              aria-label="Volume de la musique"
+              onChange={(event) => setMusicVolume(Number(event.target.value))}
+            />
+          </label>
+          <label>
+            <span>
+              Effets <output>{Math.round(state.sfxVolume * 100)} %</output>
+            </span>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value={state.sfxVolume}
+              aria-label="Volume des effets sonores"
+              onChange={(event) => setSfxVolume(Number(event.target.value))}
+            />
+          </label>
+          <button type="button" className="audio-master" onClick={() => mute(!state.muted)}>
+            {state.muted ? "Réactiver tous les sons" : "Couper tous les sons"}
+          </button>
+          <small>
+            {state.muted
+              ? "Tous les sons sont coupés"
+              : state.musicEnabled
+                ? "Nappes et rythmes générés en direct"
+                : "Musique en pause"}
+          </small>
+        </div>
+      )}
+    </div>
   );
 }
 

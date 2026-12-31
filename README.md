@@ -57,7 +57,7 @@ Le lien change à chaque démarrage du tunnel. Le navigateur associe le portefeu
 
 ## Jetons et parties
 
-Le portefeuille invité est partagé par les deux jeux sur un même navigateur et une seule table à la fois. Il démarre à 600 jetons. Sous ce seuil, il récupère 20 jetons toutes les 3 minutes, même hors ligne, sans dépasser 600 par recharge. Les gains au-dessus de 600 restent acquis. Au blackjack, quitter volontairement une manche engagée abandonne les mises. À la roulette, un tirage lancé est toujours réglé.
+Le portefeuille invité est partagé par les deux jeux sur un même navigateur et une seule table à la fois. Il démarre à 1 000 jetons. Sous ce seuil, il récupère 10 jetons par minute, même hors ligne, sans dépasser 1 000 par recharge. Les gains au-dessus de 1 000 restent acquis. Au blackjack, quitter volontairement une manche engagée abandonne les mises. À la roulette, un tirage lancé est toujours réglé.
 
 La clé d’invité reste dans le stockage local du navigateur. Les soldes sont conservés dans `server/.wallets/` sur le serveur. Pour un déploiement, montez ce répertoire sur un volume persistant et utilisez un seul processus de jeu. Effacer les données du navigateur crée un nouveau profil. Il n’y a pas de compte personnel ni de récupération multiappareil.
 
@@ -65,7 +65,7 @@ La clé d’invité reste dans le stockage local du navigateur. Les soldes sont 
 
 Dans la salle 3D, choisissez un jeton et cliquez sur le tapis. La grille agrandie permet aussi de miser au clavier ou sur mobile. Le bouton « ? » donne accès aux règles et à la vue 2D. Le serveur attribue les places et détermine le résultat. La caméra suit la bille pendant le tirage, sauf si le système demande de réduire les animations.
 
-La table privée accueille jusqu’à cinq joueurs. Le serveur clôt les mises après 20 secondes, tire un numéro de 0 à 36 puis règle les mises après six secondes de rotation. Chaque joueur peut engager jusqu’à 500 jetons par tour. Les numéros pleins paient 35 contre 1, les douzaines et colonnes 2 contre 1, les chances simples 1 contre 1. Seul un plein sur zéro gagne quand le zéro sort.
+La table privée accueille jusqu’à cinq joueurs. Le serveur clôt les mises après 20 secondes, tire un numéro de 0 à 36 puis règle les mises après six secondes de rotation. Chaque joueur peut engager tout son solde par tour. Les numéros pleins paient 35 contre 1, les douzaines et colonnes 2 contre 1, les chances simples 1 contre 1. Seul un plein sur zéro gagne quand le zéro sort.
 
 ## Blackjack (règles modifiables dans `shared/src/config.ts`)
 
@@ -77,7 +77,7 @@ La table privée accueille jusqu’à cinq joueurs. Le serveur clôt les mises a
 - Le croupier vérifie son blackjack avant les joueurs quand sa carte visible est
   un as ou vaut 10.
 - Hors v1 : séparation, assurance, abandon.
-- 600 jetons de départ, mise de 10 à 500.
+- 1 000 jetons de départ, mise minimale de 5, sans plafond fixe autre que le solde.
 
 ### Déroulé d'une manche
 
@@ -88,6 +88,10 @@ La table privée accueille jusqu’à cinq joueurs. Le serveur clôt les mises a
 5. **Paiement**, affichage des résultats (6 s), retour aux mises.
 
 Un joueur qui arrive en cours de manche attend la suivante.
+
+Pour partager une main au blackjack, le titulaire mise sur « Ma main ». Son ami choisit « Avec » suivi du pseudo du titulaire puis pose ses propres jetons. Les mises peuvent arriver dans les deux ordres. Si le titulaire ne mise pas, le suivi ne coûte rien. Le titulaire décide des actions. Le suivi porte sur la première main après un split et sa mise reste inchangée en cas de double.
+
+Pour envoyer des jetons dans le lobby, clique ou touche un joueur ou son pseudo, choisis « Transférer des jetons » puis confirme le montant et le destinataire. La liste du salon reste accessible.
 
 ## Autorité serveur
 

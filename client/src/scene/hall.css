@@ -1,4 +1,4 @@
-﻿.casino-hall{position:relative;width:100%;height:100%;overflow:hidden;isolation:isolate;color:#fff4db;--edge:1px solid #ffdc9140;--dark:#100e20ed;background:#201532;user-select:none}
+.casino-hall{position:relative;width:100%;height:100%;overflow:hidden;isolation:isolate;color:#fff4db;--edge:1px solid #ffdc9140;--dark:#100e20ed;background:#201532;user-select:none}
 .casino-hall button,.hall-cash,.hall-sheet,.spot-label,.hall-toast,.hall-nav nav{background:var(--dark);border:var(--edge);border-radius:16px;box-shadow:0 6px 25px #0e001c44}
 .casino-hall button,.hall-cash{padding:11px 16px;cursor:pointer;font-size:14px;font-weight:650;transition:background .14s}
 .casino-hall button:hover,.casino-hall button[data-near=true]{background:#533244;color:#ffe8a0}
@@ -42,3 +42,84 @@
 @media(pointer:coarse),(max-width:760px){.hall-stick{display:grid}.hall-help,.hall-action kbd{display:none}.hall-nav{bottom:max(13px,env(safe-area-inset-bottom))}.casino-hall .hall-action{bottom:147px;left:auto;right:15px;transform:none;font-size:14px}.hall-nav nav button{min-width:0;width:min(18.6vw,104px);font-size:clamp(10px,2.7vw,13px);padding:7px 0}.hall-head{left:6px;right:6px;gap:4px;top:max(env(safe-area-inset-top),9px)}.hall-head button,.hall-cash{font-size:12px;padding:8px 6px;min-width:0;border-radius:12px}.hall-cash span{margin-left:3px}.hall-share b{font-size:12px}.hall-head small{font-size:10px}.hall-sheet{padding:17px}.hall-scrim{padding:8px}.hall-toast{font-size:12px}.spot-label{font-size:13px;padding:6px 9px}.hall-stick{bottom:136px}}
 @media(max-height:540px){.hall-hint,.hall-help{display:none}.hall-nav{bottom:6px}.hall-stick{bottom:68px}.casino-hall .hall-action{bottom:90px}.hall-nav nav button{padding:3px 8px}.hall-nav b{font-size:15px}.hall-head{top:5px}.hall-scrim{grid-template-rows:100%}}
 
+.transfer-panel{display:grid;gap:12px;min-width:0}
+.transfer-panel>p{margin:0}
+.transfer-recipients{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+.transfer-recipients button{display:grid;gap:4px;min-width:0;min-height:48px;padding:10px 12px;text-align:left}
+.transfer-recipients button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.transfer-recipients button small{color:#c6bbc9}
+.transfer-recipients button[aria-pressed=true]{color:#ffe8a0;background:#533244;border-color:#ffdc91;box-shadow:0 0 0 2px #ffdc9140}
+.transfer-recipients button:disabled{opacity:.5}
+.transfer-form{display:grid;gap:10px;min-width:0;padding:12px;background:#06081866;border:var(--edge);border-radius:16px}
+.transfer-form label{color:#ffda8b;font-size:14px;font-weight:650}
+.transfer-form input{box-sizing:border-box;width:100%;min-width:0;padding:10px 12px;color:#fff4db;background:#0005;border:var(--edge);border-radius:10px;font-size:20px}
+.transfer-form input:focus-visible,.transfer-panel button:focus-visible{outline:2px solid #ffe0a0;outline-offset:3px}
+.transfer-help{color:#c6bbc9!important;font-size:12px!important;line-height:1.5}
+.transfer-error{color:#ffb5a9!important;font-size:13px!important;line-height:1.5}
+.transfer-empty{color:#c6bbc9}
+.transfer-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.transfer-actions button{min-height:44px}
+.transfer-confirm{color:#301530!important;background:#ffdc91!important;font-weight:750}
+.transfer-confirm:disabled{cursor:not-allowed;opacity:.5}
+@media(min-width:480px){
+ .transfer-recipients{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .transfer-actions{grid-template-columns:minmax(0,1fr) auto}
+}
+
+
+
+.casino-hall .hall-sheet{max-height:calc(100dvh - 36px);scrollbar-width:thin;scrollbar-color:#956e70 transparent}
+.casino-hall .hall-line .item-preview{display:block;background:transparent;color:inherit;padding:5px 0;margin:0;text-align:left;white-space:normal;border:none;box-shadow:none}
+.casino-hall .hall-line .item-preview:disabled{opacity:1}
+.hall-line[data-selected=true]{background:#ffd28712;border-radius:13px;outline:1px solid #ffc76555}
+.hall-sheet .hall-line{padding:5px 8px}
+.hall-sheet .hall-line>button:last-child{padding:10px 12px}
+.store-preview{position:relative;margin:0 0 12px;border-radius:19px;border:1px solid #fff1;background:#0002}
+.store-preview>span{position:absolute;bottom:5px;left:8px;font-size:10px;color:#edce9c;pointer-events:none}
+.casino-hall .hall-nav nav{backdrop-filter:blur(16px);background:#100d1de8}
+.casino-hall .hall-nav nav button{transition:background .22s,transform .25s}
+.casino-hall .hall-nav nav button:hover{transform:translateY(-5px)}
+.spot-label{background:#100d1de0;box-shadow:0 3px 14px #0006,inset 0 1px #fff3}
+@media(max-width:760px),(pointer:coarse){
+ .casino-hall .hall-nav nav button{width:min(13.52vw,95px);font-size:clamp(9px,2.38vw,12px)}
+ .casino-hall .hall-nav nav button:nth-child(3){font-size:clamp(8px,1.88vw,12px)}
+ .store-preview .try-model{height:143px}
+ .hall-sheet .hall-line{gap:6px;padding-inline:4px}
+}
+@media(max-height:700px){.store-preview .try-model{height:125px}}
+
+
+#root:has(.hall-scrim) .music-controls{visibility:hidden}
+.casino-hall[data-seated=true] .station-label{display:none}
+@media(min-width:901px){.casino-hall[data-seated=true] .hall-toast{top:168px;left:auto;right:24px;transform:none}}
+@media(min-width:901px){.casino-hall[data-seated=true] .hall-action{bottom:auto;top:104px;left:auto;right:22px;transform:none}}
+
+
+.spot-label[data-rank="Fame"]{color:#ffe591;background:#3a1c08;box-shadow:0 0 18px #ffa72b80}
+.spot-label[data-rank="Broke"]{color:#ffadb5}
+.casino-hall .fame-toggle{position:absolute;top:104px;right:16px;z-index:29;color:#ffdf91;padding:10px 14px}
+.club-ui{position:absolute;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:space-between;flex-direction:column;text-align:center;padding:4vh 8px max(5vh,env(safe-area-inset-bottom));background:linear-gradient(#16071fcc,transparent 30%,transparent 65%,#110618)}
+.club-title{color:#ffd792;text-shadow:0 3px 14px #280314}
+.club-title small{font:bold 11px system-ui;letter-spacing:.27em}
+.club-title h2{font:italic 600 clamp(28px,5vw,62px) Georgia;letter-spacing:-.04em}
+.club-tips{pointer-events:auto;background:#210d20ef;color:#ffde9e;border:1px solid #ffc08e77;border-radius:22px;padding:14px;max-width:100%;font-size:14px}
+.club-tips div{max-width:min(420px,85vw);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:bold}
+.club-tips p{margin:5px 0 10px;color:#fff4ed}
+.casino-hall .club-tips button{color:#391027;background:linear-gradient(#ffdf9a,#efa85d);margin:2px;padding:11px 15px}
+.casino-hall .club-tips button:last-child{background:#572743;color:white}
+.casino-hall .club-tips button:disabled{opacity:.55}
+#root:has(.club-ui) .emote-tray{display:none}
+@media(max-width:900px){
+ .casino-hall .fame-toggle{top:82px;right:50%;transform:translateX(50%);font-size:11px;white-space:nowrap;padding:9px}
+ .casino-hall .club-tips button{padding:10px 7px;font-size:12px}
+ .club-tips{padding:9px;font-size:12px}
+}
+@media(max-height:500px){
+ .club-ui{padding:6px}
+ .club-title small,.club-tips p{display:none}
+ .club-tips{padding:3px}
+}
+
+
+.casino-hall .fame-toggle.broke{color:#ffb6c1;background:#280e22e6;border-radius:20px;border:1px solid #ffb6c188}
+@media(max-width:370px){.casino-hall .fame-toggle{font-size:10px;padding:8px 4px;right:55%}}

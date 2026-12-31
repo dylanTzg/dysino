@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { type ThreeEvent } from "@react-three/fiber";
 import { useCursor } from "@react-three/drei";
 import * as THREE from "three";
@@ -34,9 +34,16 @@ function drawFelt(result: number) {
     const wins = result >= 0 && multiplier(id, result) > 0;
     ctx.fillStyle = colors[color] ?? "#0b5645";
     ctx.fillRect(x * 120, y * 200, w * 120, h * 200);
+    const light=ctx.createLinearGradient(0,y*200,0,(y+h)*200);
+    light.addColorStop(0,"#fff4d119");light.addColorStop(.33,"#ffffff04");light.addColorStop(1,"#040e1680");
+    ctx.fillStyle=light;
+    ctx.fillRect(x*120,y*200,w*120,h*200);
     ctx.strokeStyle = wins ? "#ffdb68" : "#f2dfad";
     ctx.lineWidth = wins ? 16 : 4;
     ctx.strokeRect(x * 120 + 3, y * 200 + 3, w * 120 - 6, h * 200 - 6);
+    ctx.strokeStyle="#ffe5a355";
+    ctx.lineWidth=2;
+    ctx.strokeRect(x*120+10,y*200+10,w*120-20,h*200-20);
     ctx.fillStyle = "#fff6e3";
     ctx.font = Number.isInteger(+id) ? "bold 78px Georgia" : "bold 54px Arial";
     ctx.fillText(
@@ -46,6 +53,19 @@ function drawFelt(result: number) {
       w * 120 - 12,
     );
   }
+  const grain=document.createElement("canvas");
+  grain.width=grain.height=128;
+  const g=grain.getContext("2d")!,image=g.createImageData(128,128);
+  let seed=23;
+  for(let i=0;i<image.data.length;i+=4){
+    seed=Math.imul(seed,1664525)+1013904223|0;
+    image.data[i]=image.data[i+1]=image.data[i+2]=seed>>>24;
+    image.data[i+3]=28;
+  }
+  g.putImageData(image,0,0);
+  ctx.globalCompositeOperation="overlay";
+  ctx.fillStyle=ctx.createPattern(grain,"repeat")!;
+  ctx.fillRect(0,0,1680,1000);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;

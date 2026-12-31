@@ -1,90 +1,168 @@
-import * as THREE from "three";
-import { handValue, type ClientPlayer } from "@blackjack/shared";
+import { useThree } from "@react-three/fiber";
+import { avatarColor, handValue, type ClientPlayer } from "@blackjack/shared";
+import { formatChips } from "../formatChips";
 import Card3D from "./Card3D";
 import BetChips from "./Chips";
-import { BetLabel, HandTotalLabel, WinLabel } from "./SceneBadges";
-import { SEAT_ANCHORS, betSpotPosition, cardPosition } from "./layout";
+import { BetLabel, WinLabel } from "./SceneBadges";
+import ProjectedLabel from "./ProjectedLabel";
+import { handLayout, sharedBetLayout, TABLE_Y } from "./layout";
+
 
 interface Props {
   player: ClientPlayer;
   seatIndex: number;
-  isSelf: boolean;
+  selfId: string;
+  followers: ClientPlayer[];
+  isActive: boolean;
 }
 
-/**
- * La place d'un joueur sur le tapis : cercle de mise, pile de jetons et
- * éventail de cartes. L'avatar assis et l'anneau d'activité sont rendus
- * par PlayerAvatar, à l'extérieur du bord de table.
- */
-export default function PlayerSeat({ player, seatIndex, isSelf }: Props) {
-  const betSpot = betSpotPosition(seatIndex);
-  const hand = handValue(player.cards);
-  const cardsAnchor =
-    player.cards.length > 0 ? cardPosition(seatIndex, 0, player.cards.length).position : null;
-
-  // Gains de la manche (mise principale + paris annexes) : posés sur le tapis
-  // à côté de la mise quand le règlement est fait (payout > 0 uniquement à
-  // ce moment-là, remis à zéro à la manche suivante).
-  const winnings = player.payout + player.sidePayout;
-  const anchor = SEAT_ANCHORS[seatIndex] ?? SEAT_ANCHORS[0]!;
-  const anchorLen = Math.hypot(anchor.position[0], anchor.position[2]) || 1;
-  const winPos: [number, number, number] = [
-    betSpot[0] + (anchor.position[0] / anchorLen) * 0.55,
-    betSpot[1] + 0.01,
-    betSpot[2] + (anchor.position[2] / anchorLen) * 0.55,
+function SharedBets({ player, followers, seatIndex, selfId }: Props) {
+  const hand = player.hands[0]!;
+  const piles = [
+    { owner: player, amount: hand.bet },
+    ...followers.map(owner => ({ owner, amount: owner.follow!.amount })),
   ];
+  const layout = sharedBetLayout(seatIndex, player.hands.length > 1, piles.length);
+  // Même ordre de gauche à droite pour les repères et les piles.
+  if (seatIndex === 0) piles.reverse();
+  const compact = useThree(({size}) => size.width < 740 || size.height < 550);
+  return (
+    <group position={[layout.left, layout.y, layout.z]}>
+      {piles.map(({ owner, amount }, i) => (
+        <group key={owner.id} position-x={i * layout.spacing} scale={layout.scale}>
+          <mesh rotation-x={-Math.PI / 2}>
+            <circleGeometry args={[.252, 48]} />
+            <meshBasicMaterial color="#071514" transparent opacity={.55} depthWrite={false} />
+          </mesh>
+          <mesh rotation-x={-Math.PI / 2} position-y={.002}>
+            <ringGeometry args={[.215, .25, 48]} />
+            <meshBasicMaterial color={avatarColor(owner.seat)} toneMapped={false} />
+          </mesh>
+          {owner.id === selfId && (
+            <mesh rotation-x={-Math.PI / 2} position-y={.003}>
+              <ringGeometry args={[.253, .268, 48]} />
+              <meshBasicMaterial color="#ffe69d" toneMapped={false} />
+            </mesh>
+          )}
+          <BetChips amount={amount} position={[0, .01, 0]} />
+        </group>
+      ))}
+      {!hand.cards.length && (
+        <ProjectedLabel position={[layout.width / 2, .57, 0]} distanceFactor={10} layer={19}>
+          <div className="shared-stakes" data-compact={compact || piles.length > 2} data-crowded={compact && piles.length > 2}>
+            {piles.map(({ owner, amount }) => (
+              <span key={owner.id} data-self={owner.id === selfId} data-owner={owner.id === player.id}
+                title={owner.name + " · " + formatChips(amount) + " jetons"}>
+                <i style={{ backgroundColor: avatarColor(owner.seat) }} />
+                <b>{owner.id === selfId ? "Vous" : owner.name}</b>
+                <em>{amount ? formatChips(amount) : "…"}</em>
+              </span>
+            ))}
+          </div>
+        </ProjectedLabel>
+      )}
+    </group>
+  );
+}
 
+export default function PlayerSeat(props: Props) {
+  const { player, seatIndex, selfId, isActive, followers } = props;
+  const isSelf = player.id === selfId;
+  const count = player.hands.length;
+  const split = count > 1;
+  const winnings = player.payout + player.sidePayout + (player.follow?.payout ?? 0);
+  const badgeScale = useThree(({size}) => Math.min(11, size.height / 54));
+  const compact = useThree(({ size }) => size.width < 740 || size.height < 550);
   return (
     <group>
-      {/* Cercle de mise */}
-      <mesh position={betSpot} rotation-x={-Math.PI / 2}>
-        <ringGeometry args={[0.26, 0.3, 32]} />
-        <meshStandardMaterial
-          color="#8a7a4a"
-          roughness={0.4}
-          metalness={0.7}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-
-      <BetChips amount={player.bet} position={[betSpot[0], betSpot[1] + 0.01, betSpot[2]]} />
-
-      {/* Cartes de la main */}
-      {player.cards.map((card, index) => {
-        const { position, rotationY } = cardPosition(seatIndex, index, player.cards.length);
+      {player.hands.map((hand, index) => {
+        const layout = handLayout(seatIndex, index, count, hand.cards.length);
+        const { total, soft } = handValue(hand.cards);
+        const active = isActive && player.activeHand === index;
+        const paid = !!hand.result && hand.result !== "sitting_out";
+        const color = active
+          ? "#ffdb76"
+          : paid
+            ? hand.payout > 0
+              ? "#70edb0"
+              : hand.payout < 0
+                ? "#ff918a"
+                : "#ddd"
+            : total > 21
+              ? "#ff918a"
+              : total === 21
+                ? "#ffdc7f"
+                : "#fff7e7";
+        const amount = paid ? (hand.payout > 0 ? "+" : "") + hand.payout : "◉ " + hand.bet;
+        const shared = index === 0 && followers.length > 0;
+        const radius = isSelf ? 0.29 : 0.21;
         return (
-          <Card3D
-            key={`${index}-${card.rank}${card.suit}`}
-            card={card}
-            faceUp
-            position={position}
-            rotationY={rotationY}
-            dealDelay={index * 0.12}
-            scale={isSelf ? 1.2 : 1}
-          />
+          <group key={index}>
+            {shared ? <SharedBets {...props} /> : (
+              <>
+                <mesh position={layout.bet} rotation-x={-Math.PI / 2}>
+                  <ringGeometry args={[radius - 0.025, radius, 36]} />
+                  <meshBasicMaterial color={active ? "#ffe17d" : "#bc9a58"} />
+                </mesh>
+                <group position={layout.bet} scale={isSelf ? 1 : 0.74}>
+                  <BetChips amount={hand.bet} position={[0, 0.01, 0]} />
+                </group>
+              </>
+            )}
+            {active && (
+              <mesh
+                position={[layout.x, TABLE_Y + 0.018, layout.z]}
+                rotation-x={-Math.PI / 2}
+                scale={[1.45, 1, 1]}
+              >
+                <ringGeometry args={[layout.scale * 0.51, layout.scale * 0.54, 64]} />
+                <meshBasicMaterial color="#ffda59" transparent opacity={0.88} depthWrite={false} />
+              </mesh>
+            )}
+            {hand.cards.map((card, i) => (
+              <Card3D
+                key={i + "-" + card.rank + card.suit}
+                card={card}
+                faceUp
+                {...layout.card(i)}
+                dealDelay={index * 0.06 + Math.min(i, 2) * 0.12}
+                scale={layout.scale}
+              />
+            ))}
+            {!hand.cards.length ? (
+              !shared && <BetLabel
+                position={[layout.bet[0], layout.bet[1] + 0.5, layout.bet[2]]}
+                amount={hand.bet}
+              />
+            ) : (
+              <ProjectedLabel
+                position={layout.badge}
+                distanceFactor={isSelf ? badgeScale : 8}
+                layer={isSelf ? 21 : 18}
+              >
+                <div
+                  className="hand-readout"
+                  data-active={active}
+                  data-small={!isSelf && compact}
+                  style={{ color }}
+                >
+                  <div>
+                    {split && <span>M{index + 1}</span>}
+                    <b>{total}</b>
+                    {soft && total < 21 && isSelf && <sup> A</sup>}
+                  </div>
+                  {(split || (!isSelf && paid)) && (!compact || isSelf) && <small>{amount}</small>}
+                </div>
+              </ProjectedLabel>
+            )}
+          </group>
         );
       })}
-
-      {/* Total de la main flottant au-dessus des cartes */}
-      {cardsAnchor && (
-        <HandTotalLabel
-          position={[cardsAnchor[0], cardsAnchor[1] + 0.55, cardsAnchor[2]]}
-          total={hand.total}
-          soft={hand.soft}
-        />
-      )}
-
-      {/* Mise flottante au-dessus de la pile de jetons */}
-      {player.cards.length === 0 && (
-        <BetLabel position={[betSpot[0], betSpot[1] + 0.42, betSpot[2]]} amount={player.bet} />
-      )}
-
-      {/* Jetons gagnés posés sur le tapis, avec leur total flottant */}
-      {winnings > 0 && (
-        <>
-          <BetChips amount={winnings} position={winPos} />
-          <WinLabel position={[winPos[0], winPos[1] + 0.42, winPos[2]]} amount={winnings} />
-        </>
+      {isSelf && !split && winnings > 0 && (
+        <group position={[1.56, TABLE_Y + 0.03, 2.03]}>
+          <BetChips amount={winnings} position={[0, 0, 0]} />
+          <WinLabel amount={winnings} position={[0, 0.58, 0]} />
+        </group>
       )}
     </group>
   );

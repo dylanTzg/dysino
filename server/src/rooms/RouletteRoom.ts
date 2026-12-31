@@ -1,4 +1,5 @@
-﻿import { wallets } from "../game/wallet";
+import {installEmotes} from "./emotes";
+import { wallets } from "../game/wallet";
 import { randomInt } from "node:crypto";
 import { Room, type Client } from "colyseus";
 import { ArraySchema, MapSchema, schema, t, type SchemaType } from "@colyseus/schema";
@@ -41,7 +42,8 @@ const Table = schema(
 export class RouletteRoom extends Room<{ state: SchemaType<typeof Table> }> {
   maxClients = DEFAULT_CONFIG.maxPlayers;
   private keys = new Map<string, string>();
-  onCreate() {
+  onCreate(){
+  installEmotes(this);
     const table = new Table();
     table.players = new MapSchema<SchemaType<typeof Player>>();
     table.history = new ArraySchema<number>();
@@ -56,7 +58,7 @@ export class RouletteRoom extends Room<{ state: SchemaType<typeof Table> }> {
         if (player.wagers.length) player.wagers.pop();
       } else if (validWager(data)) {
         const stake = totalStake([...player.wagers]) + data.amount;
-        if (stake > Math.min(player.chips, DEFAULT_CONFIG.maxBet)) return;
+        if (stake > player.chips) return;
         const entry = new Stake();
         entry.spot = data.spot;
         entry.amount = data.amount;
@@ -143,5 +145,3 @@ export class RouletteRoom extends Room<{ state: SchemaType<typeof Table> }> {
     this.phase("settlement", DEFAULT_CONFIG.resultsDurationMs, () => this.openBets());
   }
 }
-
-

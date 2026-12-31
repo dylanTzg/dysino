@@ -1,5 +1,6 @@
-﻿import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
+import {Surface} from "./Studio";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { wheel, pocketColor, spinMs } from "@blackjack/shared";
@@ -108,7 +109,7 @@ export default function RouletteWheel({ result, previous, spinEnd, reduced }: Pr
       </mesh>
       <mesh>
         <latheGeometry args={[bowl, 128]} />
-        <meshStandardMaterial side={THREE.DoubleSide} color={wood} roughness={0.35} />
+        <Surface type="walnut" color={wood} back/>
       </mesh>
       <Trim r={1.9} y={0.07} />
       <Trim r={1.91} y={0.394} />
@@ -127,7 +128,7 @@ export default function RouletteWheel({ result, previous, spinEnd, reduced }: Pr
         <Trim r={1.027} y={0.183} />
         <mesh position-y={0.217}>
           <cylinderGeometry args={[0.53, 1.024, 0.16, 96]} />
-          <meshStandardMaterial color="#994124" roughness={0.36} />
+          <Surface type="walnut" color="#ad5436"/>
         </mesh>
         <Trim r={0.92} y={0.173} t={0.01} />
         <Trim r={0.56} y={0.291} t={0.018} />

@@ -11,6 +11,14 @@ body,
   overscroll-behavior: none;
 }
 
+#root { height: 100dvh; }
+html { -webkit-text-size-adjust: 100%; }
+button { touch-action: manipulation; }
+@media (pointer: coarse) {
+  #root input:not([type="range"]), #root select, #root textarea { font-size: 16px; }
+  .casino-hall { -webkit-user-select: none; -webkit-touch-callout: none; }
+}
+
 canvas {
   display: block;
   touch-action: none;
@@ -76,4 +84,134 @@ input[type="range"] {
 @media(max-width:370px){
  .hud-top .play-actions {flex-direction:column-reverse}
  .play-actions button.sound-button {border:0;min-height:28px}
+}
+
+.music-controls {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.music-controls button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  color: #ffd58c;
+  background: #061b1aee;
+  border: 1px solid #d5b66e66;
+  border-radius: 12px;
+  box-shadow: 0 6px 22px #0006;
+  backdrop-filter: blur(12px);
+}
+.music-controls button:hover {
+  color: #ffe0a0;
+  background: #173b36;
+  border-color: #ffd58c;
+}
+.music-controls button:focus-visible {
+  outline: 2px solid #ffe0a0;
+  outline-offset: 3px;
+}
+.music-controls .music-settings {
+  width: 34px;
+  height: 34px;
+  color: #c0d8cd;
+}
+.music-controls svg {
+  width: 19px;
+  height: 19px;
+}
+.music-toggle[aria-pressed="false"] {
+  color: #8aa39b;
+}
+.audio-panel {
+  position: absolute;
+  right: 0;
+  bottom: 48px;
+  display: grid;
+  gap: 14px;
+  width: min(280px, calc(100vw - 24px));
+  padding: 16px;
+  color: #e8f1eb;
+  background: #061b1af5;
+  border: 1px solid #d5b66e66;
+  border-radius: 16px;
+  box-shadow: 0 14px 40px #0008;
+  backdrop-filter: blur(18px);
+}
+.audio-panel > strong {
+  color: #ffd58c;
+  font-size: 14px;
+}
+.audio-panel label {
+  display: grid;
+  gap: 7px;
+  color: #c0d8cd;
+  font-size: 12px;
+}
+.audio-panel label > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.audio-panel output {
+  color: #ffd58c;
+  font-variant-numeric: tabular-nums;
+}
+.audio-panel input[type="range"] {
+  width: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+.music-controls .audio-panel .audio-master {
+  width: 100%;
+  height: auto;
+  min-height: 38px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.audio-panel small {
+  color: #8faea3;
+  font-size: 11px;
+  line-height: 1.4;
+}
+@media (max-width: 600px) {
+  .music-controls {
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    gap: 4px;
+  }
+  .music-controls button {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+  .music-controls .music-settings {
+    width: 30px;
+    height: 30px;
+  }
+  .audio-panel {
+    bottom: 43px;
+    padding: 13px;
+  }
+}
+
+
+@media (max-width: 900px) {
+  #root:has(.casino-hall, .roulette, .lobby) .music-controls {
+    top: max(78px, calc(env(safe-area-inset-top) + 60px));
+    bottom: auto;
+    right: 9px;
+  }
+  #root:has(.casino-hall, .roulette, .lobby) .audio-panel {
+    top: 46px;
+    bottom: auto;
+    max-height: calc(100dvh - 140px);
+    overflow: auto;
+  }
 }

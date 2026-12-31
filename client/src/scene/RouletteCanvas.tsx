@@ -1,4 +1,4 @@
-﻿import { reactionFor } from "./Character";
+import { reactionFor } from "./Character";
 import { WinBurst } from "./Particles";
 import { memo, useMemo, useEffect } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
@@ -14,6 +14,8 @@ import { chipValues } from "../chipValues";
 import PlayerAvatar from "./PlayerAvatar";
 import RouletteWheel from "./RouletteWheel";
 import RouletteFelt from "./RouletteFelt";
+import {Studio,Surface} from "./Studio";
+import RightClickGuard from "./RightClickGuard";
 
 interface Props {
   table: RouletteSnapshot;
@@ -42,18 +44,23 @@ function Camera({ table, reduced }: { table: RouletteSnapshot; reduced: boolean 
         : table.phase === "settlement"
           ? THREE.MathUtils.smoothstep(left, 3700, 4800)
           : 0;
+    // Entrée en diagonale puis resserrement sur la bille en fin de course.
+    const sweep = Math.sin(focus * Math.PI);
+    const tension = spin && !reduced ? THREE.MathUtils.smoothstep(spinMs-left, spinMs-2600, spinMs)
+      : table.phase === "settlement" && !reduced ? THREE.MathUtils.smoothstep(left, 5050, 5980) : 0;
     const x = wheelX * focus;
     const span = THREE.MathUtils.lerp(
       Math.max(8.15, 13.7 / aspect),
-      Math.max(4.74, 4.52 / aspect),
+      Math.max(4.74, 4.52 / aspect) * (1 - tension * .065),
       focus,
     );
     const dist = span / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
     const pitch = THREE.MathUtils.lerp(0.702, 1.365, focus);
     const y = 1.28 + focus * 0.09;
     const z = -0.4 * (1 - focus);
-    cam.position.set(x, y + dist * Math.sin(pitch), z + dist * Math.cos(pitch));
+    cam.position.set(x + sweep * dist * .085, y + dist * Math.sin(pitch), z + dist * Math.cos(pitch));
     cam.lookAt(x, y, z);
+    cam.rotateZ(.09*sweep - .045*tension);
   });
   return null;
 }
@@ -99,19 +106,19 @@ function Furniture() {
       <CasinoFloor />
       <Ambiance title="THE DYSINO" />
       <RoundedBox args={[9.87, 0.84, 4.52]} radius={0.3} position-y={0.45}>
-        <meshStandardMaterial color="#53281b" />
+        <Surface type="walnut" color="#713227"/>
       </RoundedBox>
       <RoundedBox args={[10.2, 0.36, 4.87]} radius={0.17} position-y={0.9} castShadow>
-        <meshStandardMaterial color="#321925" />
+        <Surface type="hide" color="#421c27"/>
       </RoundedBox>
       <RoundedBox args={[10.21, 0.055, 4.88]} radius={0.025} position-y={0.89}>
-        <meshStandardMaterial color="#e2aa50" metalness={0.3} />
+        <Surface type="brass" color="#ffd178"/>
       </RoundedBox>
       <RoundedBox args={[9.92, 0.1, 4.55]} radius={0.048} position-y={1.04}>
         <meshStandardMaterial color="#d3a255" />
       </RoundedBox>
       <RoundedBox args={[9.83, 0.08, 4.45]} radius={0.038} position-y={1.06} receiveShadow>
-        <meshStandardMaterial color="#08624b" roughness={0.92} />
+        <Surface type="velvet" color="#07614c"/>
       </RoundedBox>
       <RoundedBox args={[9.91, 0.067, 4.56]} radius={0.03} position-y={0.36}>
         <meshStandardMaterial color="#bc8035" metalness={0.3} />
@@ -208,7 +215,7 @@ function Scene({ table, selfId, onPlace }: Props) {
         const [x, z] = seats[i];
         return (
           <group key={id}>
-            <PlayerAvatar outfit={p.skin} extra={p.extra}
+            <PlayerAvatar playerId={id} outfit={p.skin} extra={p.extra}
               reaction={
                 p.wagers.length
                   ? paid
@@ -252,9 +259,9 @@ export default memo(function RouletteCanvas(props: Props) {
       camera={{ position: [0, 8, 9], fov: 39, near: 0.1, far: 90 }}
       gl={{ antialias: true, powerPreference: "high-performance" }}
     >
+      <RightClickGuard />
+      <Studio power={.3}/>
       <Scene {...props} />
     </Canvas>
   );
 });
-
-

@@ -1,0 +1,281 @@
+.casino-hall {
+  --dark: linear-gradient(150deg, #20192df7, #100f20f7);
+  --edge: 1px solid #e7c68454;
+}
+.casino-hall::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background:
+    radial-gradient(ellipse at 50% 46%, transparent 55%, #09051735 90%, #0905176b),
+    linear-gradient(#0b091c42, transparent 16%, transparent 73%, #08061555);
+}
+.casino-hall :is(.hall-head button, .hall-cash, .party-link, .hall-nav nav) {
+  box-shadow:
+    inset 0 1px #fff1,
+    0 6px 25px #0e001c59;
+  backdrop-filter: blur(16px);
+}
+.casino-hall .party-link {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: linear-gradient(135deg, #73244e, #291731);
+  border-color: #ffbf789e;
+}
+.party-link svg {
+  width: 20px;
+  height: 20px;
+}
+.hall-head button:hover,
+.casino-hall .party-link:hover {
+  border-color: #ffe7ab;
+}
+.casino-hall .hall-nav nav {
+  background: linear-gradient(170deg, #231b2bf7, #0b0d1bf7);
+  border: 1px solid #ebc38966;
+  padding: 5px;
+  gap: 1px;
+  box-shadow:
+    0 10px 24px #08071888,
+    inset 0 1px #fff2;
+}
+.casino-hall .hall-nav nav button {
+  position: relative;
+  font-size: 12px;
+  padding: 8px 0;
+  border-radius: 15px;
+  transition:
+    background 0.22s,
+    transform 0.25s;
+}
+.casino-hall .hall-nav nav button b {
+  display: flex;
+  justify-content: center;
+  margin: 0 auto 5px;
+  color: var(--accent);
+  filter: drop-shadow(0 1px 5px color-mix(in srgb, var(--accent) 32%, transparent));
+}
+.casino-hall .hall-nav nav button[data-near="true"],
+.casino-hall .hall-nav nav button:hover {
+  color: var(--accent);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 21%, transparent), #fff1);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent);
+}
+.casino-hall .hall-nav nav button[data-near="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  background: var(--accent);
+  height: 2px;
+  left: 35%;
+  width: 30%;
+  border-radius: 8px;
+  box-shadow: 0 0 9px var(--accent);
+}
+.casino-hall .hall-hint {
+  width: fit-content;
+  margin: 0 auto 6px;
+  padding: 4px 14px;
+  background: #100b1ec7;
+  border-radius: 20px;
+  font-size: 12px;
+  color: #ffe7b6;
+}
+.casino-hall .station-label {
+  background: #100e1cee;
+  border: 1px solid #fed38e66;
+  border-radius: 11px;
+  padding: 6px 12px;
+  box-shadow:
+    inset 0 1px #fff1,
+    0 4px 10px #08081775;
+  letter-spacing: 0.015em;
+  font-size: 14px;
+}
+.casino-hall .station-label::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 4px);
+  left: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  transform: rotate(45deg);
+  box-shadow: 0 0 9px currentColor;
+}
+.casino-hall .hall-action {
+  background: linear-gradient(140deg, #ffeac0, #eeb96e);
+  border: 1px solid #ffedc4;
+  border-radius: 14px;
+  box-shadow:
+    0 3px #935c2f,
+    0 9px 22px #09071880;
+}
+.casino-hall .hall-action:hover {
+  color: #2e1a25;
+  filter: brightness(1.09);
+}
+.arcade {
+  background:
+    radial-gradient(ellipse at 25% 0%, #54224480, transparent 62%),
+    radial-gradient(ellipse at 88% 100%, #12536455, transparent 52%), #100e20;
+}
+.arcade .mode-grid button {
+  background: linear-gradient(110deg, #35263fda, #1b192dc7);
+  border-color: #efd9be2e;
+  position: relative;
+  overflow: hidden;
+}
+.arcade .mode-grid button span {
+  width: 37px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #0f0c1a6e;
+  box-shadow: inset 0 1px 3px #0005;
+}
+.arcade .mode-grid button[aria-pressed="true"] {
+  background: linear-gradient(110deg, #694135, #492137);
+  border-color: #ffd593;
+  box-shadow:
+    inset 4px 0 #ffd593,
+    0 0 14px #ffb15e16;
+}
+.arcade .mode-grid button:first-child {
+  background-image: linear-gradient(105deg, #543342, #24182d 48%, #543342);
+  letter-spacing: 0.04em;
+}
+.arcade .mode-grid button:first-child::before,
+.arcade .mode-grid button:first-child::after {
+  content: "";
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #ffd885);
+  width: 18%;
+}
+.arcade .mode-grid button:first-child::after {
+  transform: rotate(180deg);
+}
+.arcade .arc-launch {
+  background: linear-gradient(145deg, #191525, #101523);
+  border-color: #ffdaa35e;
+  box-shadow: 0 8px 25px #0003;
+}
+@media (max-width: 900px), (pointer: coarse) {
+  .casino-hall .hall-nav nav {
+    padding: 4px;
+    gap: 0;
+  }
+  .casino-hall .hall-nav nav button {
+    font-size: clamp(8px, 2.13vw, 12px);
+    padding: 7px 0;
+  }
+  .casino-hall .hall-nav nav button:nth-child(3) {
+    font-size: clamp(7px, 1.8vw, 11px);
+  }
+  .hall-nav svg {
+    width: 22px;
+    height: 22px;
+  }
+  .casino-hall .hall-hint {
+    font-size: 11px;
+  }
+  .party-link svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+@media (max-height: 540px) {
+  .casino-hall .hall-nav nav button {
+    padding: 3px 0;
+  }
+  .hall-nav svg {
+    width: 17px;
+    height: 17px;
+  }
+}
+
+/* Dix destinations accessibles sans défilement horizontal. */
+@media (max-width: 1030px), (pointer: coarse) {
+  .casino-hall .hall-nav {
+    width: min(990px, calc(100% - 12px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .casino-hall .hall-nav nav {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0,1fr));
+    padding: 3px;
+  }
+  .casino-hall .hall-nav nav button,
+  .casino-hall .hall-nav nav button:nth-child(3) {
+    width: auto;
+    min-width: 0;
+    min-height: 44px;
+    font-size: clamp(9px, 1.27vw, 12px);
+    padding: 3px 0;
+  }
+  .casino-hall .hall-help { display: none; }
+  .casino-hall .hall-hint { white-space: normal; margin-bottom: 4px; }
+  .casino-hall .hall-stick { bottom: calc(86px + env(safe-area-inset-bottom)); }
+  .casino-hall .hall-action { bottom: calc(88px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  .casino-hall .hall-nav nav { grid-template-columns: repeat(5, minmax(0,1fr)); }
+  .casino-hall .hall-nav nav button { font-size: clamp(9px, 2.7vw, 12px); }
+  .casino-hall .hall-stick, .casino-hall .hall-action {
+    bottom: calc(133px + env(safe-area-inset-bottom));
+  }
+  .casino-hall .hall-action { max-width: 56vw; white-space: normal; padding: 10px 12px; }
+}
+@media (max-width: 680px) and (orientation: landscape) {
+  .casino-hall .hall-nav nav button:nth-child(3) { font-size: 7px; }
+}
+@media (max-height: 540px) and (pointer: coarse) {
+  .casino-hall .hall-stick { width: 78px; height: 78px; }
+  .casino-hall .hall-stick, .casino-hall .hall-action {
+    bottom: calc(62px + env(safe-area-inset-bottom));
+  }
+}
+body:has(.hall-scrim) .station-label { visibility: hidden; }
+.casino-hall .hall-scrim:has(.slot-box) {
+  grid-template-rows: minmax(0,1fr);
+  padding: max(6px,env(safe-area-inset-top)) 8px max(6px,env(safe-area-inset-bottom));
+}
+.casino-hall .slot-box { overscroll-behavior: contain; touch-action: pan-y; }
+.casino-hall .slot-box .slot-close { min-height: 44px; }
+
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 550px) {
+  .casino-hall .slot-box {
+    width: min(100%, 760px);
+    max-width: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(235px, 42%);
+    grid-template-rows: 44px auto auto auto auto;
+    align-items: center;
+    column-gap: 12px;
+    padding: 8px 12px;
+  }
+  .slot-box .slot-bird, .slot-box small:first-of-type { display: none; }
+  .casino-hall .slot-box h2 { grid-area: 1/1; font-size: 23px; margin: 0; }
+  .slot-box .slot-close { grid-area: 1/2; margin-block: 0; }
+  .slot-box .slot-drive { grid-area: 2/1/5/2; margin: 0; --handle: 54px; }
+  .slot-box .slot-drive .reel { font-size: clamp(24px, 5vw, 42px); height: 72px; }
+  .slot-box .slot-drive .reel span { line-height: 1; }
+  .casino-hall .slot-box p { margin: 0; font-size: 13px; }
+  .slot-box p[role="status"] { grid-area: 5/1; }
+  .slot-box .paytable { grid-area: 2/2; width: 100%; margin: 4px 0; font-size: 12px; }
+  .casino-hall .slot-box small:last-of-type { grid-area: 3/2; font-size: 10px; line-height: 1.4; }
+  .slot-box .slot-stakes { grid-area: 4/2; }
+  .slot-box .arc-gold { grid-area: 5/2; }
+  .slot-box p:last-child { grid-area: 1/2; justify-self: start; font-size: 11px; min-height: 0; }
+  .casino-hall .slot-box button { margin-block: 3px; }
+}
+
+.visitor-name {pointer-events:auto;cursor:pointer;min-height:36px;touch-action:manipulation}
+.visitor-name:hover,.visitor-name:focus-visible {border-color:#ffda8b}
+body:has(.hall-scrim, .chess-overlay) .visitor-name {display:none}
+.casino-hall .hall-toast {max-width:94vw;white-space:normal;pointer-events:none}
+.casino-hall .transfer-confirm {background:#ffe0a0;color:#281532;overflow-wrap:anywhere}
+.hall-sheet h2 {overflow-wrap:anywhere}

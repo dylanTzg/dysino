@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRoom, useRoomState } from "@colyseus/react";
 import type { Room } from "@colyseus/sdk";
 import type {
@@ -6,6 +6,7 @@ import type {
   CasinoGame,
   RouletteSnapshot,
   Wager,
+  ClientHand,
   ClientPlayer,
   ClientState,
   PlayerAction,
@@ -29,6 +30,7 @@ type JoinIntent =
 export type ConnectionStatus = "idle" | "connecting" | "joined" | "error";
 
 export interface GameRoom {
+  room?: Room<any,any>;
   status: ConnectionStatus;
   error: string | null;
   snapshot: ClientState | null;
@@ -39,6 +41,7 @@ export interface GameRoom {
   create: (name: string, game: CasinoGame) => void;
   join: (code: string, name: string) => void;
   leave: () => void;
+  sendFollow: (target: string, amount: number) => void;
   sendBet: (amount: number) => void;
   sendSideBet: (kind: SideBetKind, amount: number) => void;
   sendAction: (action: PlayerAction) => void;
@@ -62,25 +65,66 @@ function normalizeCards(value: unknown): Card[] {
     .map((c) => ({ rank: c.rank, suit: c.suit }) as Card);
 }
 
+function normalizeHands(value: unknown, fallback: ClientHand): ClientHand[] {
+  const rawHands = Array.isArray(value) ? value : [];
+  const hands = rawHands
+    .map((hand): ClientHand | null => {
+      if (!hand || typeof hand !== "object") return null;
+      return {
+        bet: Number(hand.bet ?? 0),
+        cards: normalizeCards(hand.cards),
+        stood: Boolean(hand.stood),
+        doubled: Boolean(hand.doubled),
+        result: (typeof hand.result === "string" ? hand.result : "") as ClientHand["result"],
+        payout: Number(hand.payout ?? 0),
+        fromSplit: Boolean(hand.fromSplit),
+      };
+    })
+    .filter((hand): hand is ClientHand => hand !== null);
+  return hands.length > 0 ? hands : [fallback];
+}
+
 /** Normalise le snapshot brut du SDK en ClientState typé et stable. */
 function normalizeSnapshot(raw: any): ClientState | null {
   if (!raw || typeof raw !== "object") return null;
   const players: Record<string, ClientPlayer> = {};
   for (const [key, p] of collectionEntries(raw.players)) {
     if (!p) continue;
+    const cards = normalizeCards(p.cards);
+    const bet = Number(p.bet ?? 0);
+    const stood = Boolean(p.stood);
+    const doubled = Boolean(p.doubled);
+    const result = (typeof p.result === "string" ? p.result : "") as ClientPlayer["result"];
+    const payout = Number(p.payout ?? 0);
+    const hands = normalizeHands(p.hands, {
+      bet,
+      cards,
+      stood,
+      doubled,
+      result,
+      payout,
+      fromSplit: false,
+    });
+    const requestedHand = Math.floor(Number(p.activeHand ?? 0));
+    const activeHand = Number.isFinite(requestedHand)
+      ? Math.max(0, Math.min(hands.length - 1, requestedHand))
+      : 0;
     players[key] = {
       id: typeof p.id === "string" ? p.id : key,
       name: typeof p.name === "string" ? p.name : "",
+      seat: Number(p.seat ?? 0),
       skin:p.skin,extra:p.extra,chips: Number(p.chips ?? 0),
       refillAt: Number(p.refillAt ?? 0),
-      bet: Number(p.bet ?? 0),
-      cards: normalizeCards(p.cards),
-      stood: Boolean(p.stood),
-      doubled: Boolean(p.doubled),
+      bet,
+      cards,
+      stood,
+      doubled,
+      hands,
+      activeHand,
       sittingOut: Boolean(p.sittingOut),
       connected: p.connected !== false,
-      result: typeof p.result === "string" ? p.result : "",
-      payout: Number(p.payout ?? 0),
+      result,
+      payout,
       sideBets: {
         pair: Number(p.sidePair ?? 0),
         dealerBust: Number(p.sideDealerBust ?? 0),
@@ -94,6 +138,10 @@ function normalizeSnapshot(raw: any): ClientState | null {
           : "") as ClientPlayer["sideOutcomes"]["dealerBust"],
       },
       sidePayout: Number(p.sidePayout ?? 0),
+      follow: p.followTarget ? {
+        target: p.followTarget, name: p.followName,
+        amount: Number(p.followAmount), payout: Number(p.followPayout),
+      } : undefined,
     };
   }
   return {
@@ -102,6 +150,7 @@ function normalizeSnapshot(raw: any): ClientState | null {
     activePlayerId: typeof raw.activePlayerId === "string" ? raw.activePlayerId : "",
     phaseEndsAt: Number(raw.phaseEndsAt ?? 0),
     dealerHoleHidden: raw.dealerHoleHidden !== false,
+    dealerBeat: Number(raw.dealerBeat ?? 0),
     dealerCards: normalizeCards(raw.dealerCards),
     shoeRemaining: Number(raw.shoeRemaining ?? 0),
     players,
@@ -145,26 +194,23 @@ export function useGameRoom(): GameRoom {
     saveReconnectInfo({ token: room.reconnectionToken, name: nameRef.current });
   }, [room]);
 
-  // Échec de reconnexion : retour à l'écran d'accueil.
+  // Réarmer aussi une entrée refusée, pour pouvoir retenter la même table.
   useEffect(() => {
-    if (!error) return;
+    if (!error || intent.mode === "idle") return;
     setLastError(error instanceof Error ? error.message : String(error));
-    if (intent.mode === "reconnect") {
-      clearReconnectInfo();
-      setIntent({ mode: "idle" });
-    }
+    clearReconnectInfo();
+    setIntent({ mode: "idle" });
   }, [error, intent.mode]);
 
   // Départ effectif de la room (expulsion, room disposée) : retour à l'accueil.
   useEffect(() => {
     if (!room) return;
-    const sub = room.onLeave(() => {
+    const onLeave = () => {
       clearReconnectInfo();
       setIntent({ mode: "idle" });
-    }) as unknown as { off?: (cb: () => void) => void };
-    return () => {
-      sub?.off?.(() => {});
     };
+    room.onLeave(onLeave);
+    return () => room.onLeave.remove(onLeave);
   }, [room]);
 
   const raw = useRoomState(room as Room<any, any> | undefined) as unknown;
@@ -190,8 +236,9 @@ export function useGameRoom(): GameRoom {
 
   const leave = useCallback(() => {
     clearReconnectInfo();
-    setIntent({ mode: "idle" });
+    // Attendre onLeave avant d'autoriser une nouvelle entrée avec ce portefeuille.
     if (room) void room.leave();
+    else setIntent({ mode: "idle" });
   }, [room]);
 
   const sendBet = useCallback(
@@ -224,8 +271,9 @@ export function useGameRoom(): GameRoom {
         : "idle";
 
   return {
+    room,
     status,
-    error: lastError,
+    error: error?.message ?? lastError,
     snapshot,
     roulette,
     sendRoulette: (action) => room?.send("roulette", action),
@@ -234,10 +282,9 @@ export function useGameRoom(): GameRoom {
     create,
     join,
     leave,
+    sendFollow: (target, amount) => room?.send("follow", { target, amount }),
     sendBet,
     sendSideBet,
     sendAction,
   };
 }
-
-

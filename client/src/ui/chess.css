@@ -1,0 +1,36 @@
+.chess-overlay {
+  position:fixed; inset:0; z-index:2147483646; background:#0e0916; color:#fff1d2;
+}
+.chess-panel {position:relative;width:100%;height:100%;isolation:isolate}
+.chess-panel h2,.chess-close,.chess-reset,.chess-status,.chess-players,.chess-error {
+  position:absolute;z-index:1;margin:0;
+}
+.chess-panel h2,.chess-status,.chess-players,.chess-close,.chess-reset,.chess-error {
+  border:1px solid #d5ac6766;border-radius:16px;background:#100e1cee;box-shadow:0 6px 24px #0005;
+  padding:10px 16px;
+}
+.chess-panel h2,.chess-close,.chess-status {top:max(12px,env(safe-area-inset-top))}
+.chess-panel h2 {left:16px;font:bold 22px Georgia;color:#ffda90}
+.chess-close {right:max(12px,env(safe-area-inset-right));font-size:22px;line-height:24px}
+.chess-status,.chess-players,.chess-error,.chess-reset {left:50%;transform:translateX(-50%);text-align:center}
+.chess-status {font-size:16px;font-weight:700;color:#ffda90;pointer-events:none}
+.chess-color {display:block;font-size:12px;color:#cbbdda}
+.chess-error,.chess-status[data-status=check] {color:#ff9883}
+.chess-error,.chess-reset {top:20%}
+.chess-board {position:absolute;inset:0;touch-action:none}
+.chess-keys {position:absolute; inset:12% 25%; display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(8,1fr); pointer-events:none}
+.chess-keys button {opacity:0}
+.chess-keys button:focus-visible {opacity:1; background:#141124dc; color:white; outline:2px solid gold}
+.chess-players {bottom:max(12px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:14px;padding:8px;max-width:98%;font-size:14px}
+.chess-player {min-width:0;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px}
+.chess-player[data-active=true] {color:#76ffd1}
+.chess-view,.chess-close,.chess-reset {color:#ffda90;cursor:pointer}
+.chess-view {order:1;border:1px solid #e8bb675c;border-radius:10px;padding:8px;background:#39243a;white-space:nowrap}
+.chess-player:nth-child(2){order:2}
+@media(max-width:700px),(max-height:510px){
+ .chess-panel h2 {display:none}
+ .chess-status {font-size:13px;width:max-content;max-width:68%;padding:6px 10px}
+ .chess-players {width:max-content;gap:2px;font-size:12px;padding:4px}
+ .chess-view {padding:6px}
+ .chess-close {padding:6px 12px}
+}

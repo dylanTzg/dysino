@@ -1,17 +1,20 @@
-﻿import { wallets } from "../game/wallet";
+import {installEmotes} from "./emotes";
+import { wallets } from "../game/wallet";
 import { Room, type Client } from "colyseus";
 import { ArraySchema, MapSchema } from "@colyseus/schema";
 import {
   BlackjackEngine,
+  DEALER_BEAT_MS, DEALER_REVEAL_MS, handValue,
   DEFAULT_CONFIG,
   type Card,
+  type EngineHand,
   type GameConfig,
   type PlayerAction,
   type SideBetKind,
   type SideBetStakes,
 } from "@blackjack/shared";
 import { cryptoRng } from "../game/cryptoRng";
-import { BlackjackState, CardState, PlayerState } from "./schema";
+import { BlackjackState, CardState, HandState, PlayerState } from "./schema";
 
 interface RosterEntry {
   skin?: string; extra?:string;
@@ -19,8 +22,10 @@ interface RosterEntry {
   refillAt: number;
   id: string;
   name: string;
+  seat: number;
   chips: number;
   connected: boolean;
+  follow?: { target: string; name: string; amount: number; payout: number };
 }
 
 interface TimerHandle {
@@ -45,6 +50,7 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
   /** Joueurs présents à la table, avec leur solde persistant entre les manches. */
   private roster = new Map<string, RosterEntry>();
   /** Mises en cours pendant la phase de mises. */
+  private pendingDepartures = new Map<string, RosterEntry>();
   private bets = new Map<string, number>();
   /** Paris annexes en cours pendant la phase de mises. */
   private sideBets = new Map<string, SideBetStakes>();
@@ -54,7 +60,8 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
   private roundCount = 0;
   private timers: TimerHandle[] = [];
 
-  onCreate() {
+  onCreate(){
+  installEmotes(this);
     this.clock.setInterval(() => this.refreshBalances(), 1000);
     this.maxClients = this.config.maxPlayers;
 
@@ -73,6 +80,7 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
     this.onMessage("bet", (client, message: { amount?: number }) => {
       this.handleBet(client, message);
     });
+    this.onMessage("follow", (client, message) => this.handleFollow(client, message));
     this.onMessage("sidebet", (client, message: { kind?: SideBetKind; amount?: number }) => {
       this.handleSideBet(client, message);
     });
@@ -83,6 +91,12 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
     this.startBettingPhase();
   }
 
+  private nextSeat(): number {
+    let seat = 0;
+    while ([...this.roster.values()].some((entry) => entry.seat === seat)) seat++;
+    return seat;
+  }
+
   onJoin(client: Client, options: { name?: string; wallet: string }) {
     const name = (options?.name ?? "Joueur").trim().slice(0, 20) || "Joueur";
     const existing = this.roster.get(client.sessionId);
@@ -90,10 +104,12 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
       existing.connected = true;
       existing.name = name;
     } else {
+      const seat = this.nextSeat();
       const balance = wallets.enter(options.wallet);
       this.roster.set(client.sessionId, {
         id: client.sessionId,
         name,
+        seat,
         wallet: options.wallet,
         ...balance,
         connected: true,
@@ -109,6 +125,7 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
     const entry = this.roster.get(client.sessionId);
     if (!entry) return;
     entry.connected = false;
+    if (!this.engine) this.cancelFollowers(entry.id);
     this.syncState();
 
     this.allowReconnection(client, this.config.reconnectDurationMs / 1000);
@@ -123,11 +140,7 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
           this.engine?.phase === "playing" &&
           this.engine.activePlayerId === client.sessionId
         ) {
-          try {
-            this.engine.stand(client.sessionId);
-          } catch {
-            // Plus son tour entre-temps : ignoré.
-          }
+          this.standAllHands(client.sessionId);
           this.progress();
         }
       }, 5000);
@@ -146,7 +159,14 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
   onLeave(client: Client, _code?: number) {
     const leaving = this.roster.get(client.sessionId);
     if (!leaving) return;
-    wallets.release(leaving.wallet);
+    const current = this.engine?.players.find(p => p.id === leaving.id);
+    if (current?.follow && this.engine?.phase !== "settlement") {
+      // Conserver le portefeuille jusqu'au règlement même après un départ volontaire.
+      this.pendingDepartures.set(leaving.id, leaving);
+    } else {
+      wallets.release(leaving.wallet);
+    }
+    if (!this.engine) this.cancelFollowers(leaving.id);
     this.roster.delete(client.sessionId);
     this.bets.delete(client.sessionId);
     this.sideBets.delete(client.sessionId);
@@ -154,11 +174,7 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
 
     // Ne pas bloquer la manche si c'était son tour.
     if (this.engine?.phase === "playing" && this.engine.activePlayerId === client.sessionId) {
-      try {
-        this.engine.stand(client.sessionId);
-      } catch {
-        // Ignoré.
-      }
+      this.standAllHands(client.sessionId);
       this.progress();
     } else {
       this.syncState();
@@ -169,6 +185,32 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
   // Messages clients (intentions validées côté serveur)
   // -------------------------------------------------------------------------
 
+  private cancelFollowers(target: string) {
+    for (const entry of this.roster.values()) {
+      if (entry.follow?.target === target) entry.follow = undefined;
+    }
+  }
+
+  private handleFollow(client: Client, message: { target?: string; amount?: number }) {
+    const entry = this.roster.get(client.sessionId);
+    if (this.state.phase !== "betting" || !entry?.connected) return;
+    const amount = message?.amount;
+    if (typeof amount !== "number" || !Number.isSafeInteger(amount)) return;
+    if (amount === 0) {
+      entry.follow = undefined;
+    } else {
+      const owner = typeof message.target === "string" && this.roster.get(message.target);
+      // La réservation peut précéder la mise du titulaire. Seules les
+      // mains effectivement mises en jeu sont débitées dans startRound.
+      if (!owner || !owner.connected || owner === entry) return;
+      const sides = this.sideBets.get(entry.id);
+      const used = (this.bets.get(entry.id) ?? 0) + (sides?.pair ?? 0) + (sides?.dealerBust ?? 0);
+      if (amount < this.config.minBet || amount > entry.chips - used) return;
+      entry.follow = { target: owner.id, name: owner.name, amount, payout: 0 };
+    }
+    this.syncState();
+  }
+
   private handleBet(client: Client, message: { amount?: number }) {
     if (this.state.phase !== "betting") return; // bonne phase
     const entry = this.roster.get(client.sessionId);
@@ -178,13 +220,14 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
     if (!Number.isFinite(amount) || amount < 0) return;
 
     if (amount === 0) {
-      this.bets.delete(client.sessionId);
+      if (this.bets.delete(client.sessionId)) this.cancelFollowers(client.sessionId);
+      this.sideBets.delete(client.sessionId);
     } else {
-      if (amount < this.config.minBet || amount > this.config.maxBet) return;
+      if (amount < this.config.minBet) return;
       // Solde suffisant en comptant les paris annexes déjà placés.
       const sides = this.sideBets.get(client.sessionId);
       const sideTotal = (sides?.pair ?? 0) + (sides?.dealerBust ?? 0);
-      if (amount + sideTotal > entry.chips) return;
+      if (amount + sideTotal + (entry.follow?.amount ?? 0) > entry.chips) return;
       this.bets.set(client.sessionId, amount);
     }
     this.syncState();
@@ -209,7 +252,7 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
       // Solde suffisant : mise principale + autre annexe + ce pari.
       const mainBet = this.bets.get(client.sessionId) ?? 0;
       const other = kind === "pair" ? current.dealerBust : current.pair;
-      if (mainBet + other + amount > entry.chips) return;
+      if (!mainBet || mainBet + other + amount + (entry.follow?.amount ?? 0) > entry.chips) return;
       this.sideBets.set(client.sessionId, { ...current, [kind]: amount });
     }
     this.syncState();
@@ -230,12 +273,12 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
         case "stand":
           engine.stand(client.sessionId);
           break;
-        case "double": {
-          const player = engine.players.find((p) => p.id === client.sessionId);
-          if (!player || player.cards.length !== 2 || player.chips < player.bet) return;
+        case "double":
           engine.double(client.sessionId);
           break;
-        }
+        case "split":
+          engine.split(client.sessionId);
+          break;
         default:
           return;
       }
@@ -252,9 +295,11 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
   private startBettingPhase() {
     this.clearTimers();
     this.engine = null;
+    for (const entry of this.roster.values()) entry.follow = undefined;
     this.bets.clear();
     this.sideBets.clear();
     this.state.phase = "betting";
+    this.state.dealerBeat = 0;
     this.state.activePlayerId = "";
     this.state.dealerHoleHidden = true;
     this.state.phaseEndsAt = Date.now() + this.config.bettingDurationMs;
@@ -281,7 +326,7 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
     for (const [id, amount] of this.bets) {
       const entry = this.roster.get(id);
       if (!entry || !entry.connected) continue;
-      if (amount >= this.config.minBet && amount <= this.config.maxBet && amount <= entry.chips) {
+      if (amount >= this.config.minBet && amount <= entry.chips) {
         validBets.set(id, amount);
       }
     }
@@ -308,10 +353,25 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
 
     this.roundCount += 1;
     this.engine = new BlackjackEngine(this.config, participants, cryptoRng);
-    this.engine.startRound(validBets, validSideBets);
+    const follows = new Map<string, { target: string; amount: number }>();
+    for (const entry of this.roster.values()) {
+      if (entry.connected && entry.follow && validBets.has(entry.follow.target)) {
+        follows.set(entry.id, entry.follow);
+      }
+    }
+    this.engine.startRound(validBets, validSideBets, follows);
     this.bets.clear();
     this.sideBets.clear();
     this.progress();
+  }
+
+  /** Sert toutes les mains actives d'un joueur absent ou parti. */
+  private standAllHands(id: string): void {
+    const engine = this.engine;
+    if (!engine) return;
+    while (engine.phase === "playing" && engine.activePlayerId === id) {
+      engine.stand(id);
+    }
   }
 
   /** Point central : synchronise l'état puis planifie la suite selon la phase. */
@@ -320,18 +380,30 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
     const engine = this.engine;
     if (!engine) return;
 
+    // Le joueur a pu quitter la table avant son tour. Ne pas ouvrir un
+    // minuteur de décision pour lui, même si plusieurs absents se suivent.
+    while (engine.phase === "playing" && engine.activePlayerId &&
+           !this.roster.get(engine.activePlayerId)?.connected) {
+      this.standAllHands(engine.activePlayerId);
+    }
+
     switch (engine.phase) {
       case "playing": {
         const activeId = engine.activePlayerId;
         this.state.phaseEndsAt = activeId ? Date.now() + this.config.decisionDurationMs : 0;
         if (activeId) {
-          // 30 s par décision, puis "rester" automatique.
+          // 30 s par décision, puis "rester" automatique. Un joueur absent
+          // est servi sur toutes ses mains pour ne pas bloquer la table.
           this.later(() => {
             if (this.engine?.phase === "playing" && this.engine.activePlayerId === activeId) {
-              try {
-                this.engine.stand(activeId);
-              } catch {
-                // Ignoré.
+              if (!this.roster.get(activeId)?.connected) {
+                this.standAllHands(activeId);
+              } else {
+                try {
+                  this.engine.stand(activeId);
+                } catch {
+                  // Ignoré.
+                }
               }
               this.progress();
             }
@@ -341,7 +413,17 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
       }
       case "dealer": {
         this.state.phaseEndsAt = 0;
-        this.later(() => this.dealerTick(), 1550);
+        const live = engine.players.some(p => !p.sittingOut &&
+          (p.hands ?? [p]).some(h => handValue(h.cards).total < 21));
+        if (live) {
+          this.state.dealerBeat = 2;
+          this.state.dealerHoleHidden = true;
+          this.later(() => {
+            this.state.dealerHoleHidden = false;
+            this.syncState();
+          }, DEALER_REVEAL_MS);
+        }
+        this.later(() => this.dealerTick(), live ? DEALER_BEAT_MS : 2200);
         break;
       }
       case "settlement": {
@@ -359,10 +441,20 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
   private dealerTick() {
     const engine = this.engine;
     if (!engine || engine.phase !== "dealer") return;
+    // La tension dépend uniquement des deux cartes déjà révélées.
+    if (this.state.dealerBeat === 2) {
+      const prior = handValue(engine.dealerCards);
+      if (!prior.soft && prior.total >= 12 && prior.total < 17) {
+        this.state.dealerBeat = 3;
+        this.later(() => this.dealerTick(), DEALER_REVEAL_MS);
+        return;
+      }
+    }
     const result = engine.dealerStep();
     this.syncState();
     if (result === "hit") {
-      this.later(() => this.dealerTick(), 1450);
+      const dramatic = this.state.dealerBeat === 3 && engine.dealerCards.length === 3;
+      this.later(() => this.dealerTick(), dramatic ? DEALER_BEAT_MS - DEALER_REVEAL_MS : 2200);
     } else {
       this.progress();
     }
@@ -380,10 +472,11 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
       state.phase = engine.phase;
       state.round = this.roundCount;
       state.activePlayerId = engine.activePlayerId ?? "";
-      state.dealerHoleHidden = engine.dealerHoleHidden;
+      const waiting = engine.phase === "dealer" && state.dealerBeat === 2 && state.dealerHoleHidden;
+      state.dealerHoleHidden = engine.dealerHoleHidden || waiting;
       // Tant que la carte cachée n'est pas révélée, seule la carte visible
       // est copiée dans l'état public : elle n'est jamais envoyée aux clients.
-      const visible = engine.dealerHoleHidden ? engine.dealerCards.slice(0, 1) : engine.dealerCards;
+      const visible = state.dealerHoleHidden ? engine.dealerCards.slice(0, 1) : engine.dealerCards;
       this.syncCards(
         () => state.dealerCards,
         (v) => (state.dealerCards = v),
@@ -398,13 +491,21 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
         player = new PlayerState();
         player.id = id;
         player.cards = new ArraySchema<CardState>();
+        player.hands = new ArraySchema<HandState>();
+        player.activeHand = 0;
         state.players.set(id, player);
       }
       player.name = entry.name;
+      player.seat = entry.seat;
       player.skin=entry.skin??"";player.extra=entry.extra??"";player.refillAt = entry.refillAt;
       player.connected = entry.connected;
 
       const enginePlayer = engine?.players.find((p) => p.id === id);
+      const follow = engine ? enginePlayer?.follow : entry.follow;
+      player.followTarget = follow?.target ?? "";
+      player.followName = follow?.name ?? "";
+      player.followAmount = follow?.amount ?? 0;
+      player.followPayout = follow?.payout ?? 0;
       if (enginePlayer) {
         player.chips = enginePlayer.chips;
         player.bet = enginePlayer.bet;
@@ -423,6 +524,16 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
           (v) => (player.cards = v),
           enginePlayer.cards,
         );
+        player.activeHand = enginePlayer.activeHand ?? 0;
+        this.syncHands(player, enginePlayer.hands ?? [{
+          bet: enginePlayer.bet,
+          cards: enginePlayer.cards,
+          stood: enginePlayer.stood,
+          doubled: enginePlayer.doubled,
+          result: enginePlayer.result,
+          payout: enginePlayer.payout,
+          fromSplit: false,
+        }]);
       } else {
         player.chips = entry.chips;
         player.bet = state.phase === "betting" ? (this.bets.get(id) ?? 0) : 0;
@@ -445,8 +556,62 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
           (v) => (player.cards = v),
           [],
         );
+        player.activeHand = 0;
+        this.syncHands(player, [{
+          bet: player.bet,
+          cards: [],
+          stood: false,
+          doubled: false,
+          result: null,
+          payout: 0,
+          fromSplit: false,
+        }]);
       }
     }
+  }
+
+  /** Synchronise toutes les mains sans recréer la collection si rien ne change. */
+  private syncHands(player: PlayerState, hands: EngineHand[]): void {
+    const current = player.hands;
+    const unchanged =
+      current.length === hands.length &&
+      hands.every((hand, index) => {
+        const existing = current[index];
+        return existing !== undefined &&
+          existing.bet === hand.bet &&
+          existing.stood === hand.stood &&
+          existing.doubled === hand.doubled &&
+          existing.result === (hand.result ?? "") &&
+          existing.payout === hand.payout &&
+          existing.fromSplit === hand.fromSplit &&
+          existing.cards.length === hand.cards.length &&
+          hand.cards.every((card, cardIndex) => {
+            const existingCard = existing.cards[cardIndex];
+            return existingCard !== undefined &&
+              existingCard.rank === card.rank &&
+              existingCard.suit === card.suit;
+          });
+      });
+    if (unchanged) return;
+
+    const next = new ArraySchema<HandState>();
+    for (const hand of hands) {
+      const handState = new HandState();
+      handState.bet = hand.bet;
+      handState.cards = new ArraySchema<CardState>();
+      handState.stood = hand.stood;
+      handState.doubled = hand.doubled;
+      handState.result = hand.result ?? "";
+      handState.payout = hand.payout;
+      handState.fromSplit = hand.fromSplit;
+      this.syncCards(
+        () => handState.cards,
+        (value) => (handState.cards = value),
+        hand.cards,
+      );
+      next.push(handState);
+    }
+    player.hands = next;
   }
 
   /**
@@ -492,6 +657,13 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
     if (changed) this.syncState();
   }
   onDispose() {
+    // Si la dernière personne sort, les minuteurs ne tourneront plus.
+    const engine = this.engine;
+    if (engine && this.pendingDepartures.size) {
+      while (engine.phase === "playing" && engine.activePlayerId) this.standAllHands(engine.activePlayerId);
+      while (engine.phase === "dealer") engine.dealerStep();
+      this.persistChips();
+    }
     for (const p of this.roster.values()) wallets.release(p.wallet);
   }
 
@@ -499,10 +671,15 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
   private persistChips() {
     if (!this.engine) return;
     for (const p of this.engine.players) {
-      const entry = this.roster.get(p.id);
+      const departed = this.engine.phase === "settlement" && this.pendingDepartures.get(p.id);
+      const entry = this.roster.get(p.id) ?? departed;
       if (entry) {
         Object.assign(entry, wallets.change(entry.wallet, p.chips - entry.chips));
         p.chips = entry.chips;
+        if (departed) {
+          this.pendingDepartures.delete(p.id);
+          wallets.release(entry.wallet);
+        }
       }
     }
   }
@@ -520,5 +697,3 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
     this.timers = [];
   }
 }
-
-

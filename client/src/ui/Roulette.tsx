@@ -1,4 +1,6 @@
-﻿import { invitation, shareLink } from "../net/client";
+import { formatChips } from "../formatChips";
+import { RouletteShowdown } from "./Showdown";
+import { invitation, shareLink } from "../net/client";
 import { SoundButton, ReactionLine, useSuspenseSound } from "./Showtime";
 import { Refill } from "./Wallet";
 import {
@@ -78,7 +80,7 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
     : spinning
       ? spinMs
       : DEFAULT_CONFIG.bettingDurationMs;
-  const available = Math.min(DEFAULT_CONFIG.maxBet, me?.chips ?? 0) - total;
+  const available = (me?.chips ?? 0) - total;
   const lastCount = useRef(wagers.length);
   const lastPhase = useRef(phase);
 
@@ -104,20 +106,28 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
     lastPhase.current = phase;
   }, [wagers.length, phase, paid, total, me]);
 
-  const place = useCallback((spot: string) => send({ spot, amount: selected }), [selected, send]);
+  const [allInRound, setAllInRound] = useState<number | null>(null);
+  const allIn = allInRound === table.round && open;
+  const amount = allIn ? available : selected;
+  const place = useCallback((spot: string) => {
+    send({ spot, amount });
+    setAllInRound(null);
+  }, [amount, send]);
   if (!me) return <div role="status">Synchronisation de la roulette…</div>;
-  const canBet = open && selected <= available;
+  const canBet = open && amount >= 5 && amount <= available;
   const hint = paid
     ? total
-      ? `Bilan du tour  ${me.payout > 0 ? "+" : ""}${me.payout} jetons`
+      ? `Bilan du tour  ${me.payout > 0 ? "+" : ""}${formatChips(me.payout)} jetons`
       : "Aucune mise ce tour"
     : spinning
       ? "Rien ne va plus"
       : me.chips < 5
         ? "Solde insuffisant pour miser"
         : available < 5
-          ? "Mise maximale atteinte"
-          : available < selected
+          ? "Solde restant insuffisant"
+          : allIn
+            ? "Tapis · Choisissez une case pour miser " + formatChips(available) + " jetons"
+            : available < selected
             ? "Choisissez un jeton plus petit"
             : total
               ? "Mise enregistrée · Vous pouvez encore miser"
@@ -140,7 +150,7 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
         disabled={!canBet}
         aria-label={`${name}, mise ${stake}`}
         title={name}
-        onClick={() => send({ spot: id, amount: selected })}
+        onClick={() => place(id)}
       >
         {id.startsWith("c") ? "2:1" : name}
         {stake > 0 && <span>{stake}</span>}
@@ -150,9 +160,11 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
   return (
     <div
       className={simple ? "roulette" : "roulette immersive"}
+      onContextMenu={event=>event.preventDefault()}
       data-phase={phase}
       data-expanded={expanded && phase === "betting"}
     >
+      <RouletteShowdown table={table} self={selfId} left={remaining}/>
       {!simple && (
         <div className="roulette-scene">
           <SceneFallback onError={() => setSimple(true)}>
@@ -248,14 +260,14 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
           )}
           <div className="roulette-stats">
             <span>
-              Votre mise<strong>{total}</strong>
+              Votre mise<strong>{formatChips(total)}</strong>
             </span>
             <div className="round-hint">
               <p role="status">{hint}</p>
               {paid && total > 0 && <ReactionLine net={me.payout} round={table.round} />}
             </div>
             <span>
-              Solde<strong>{me.chips.toLocaleString("fr-FR")}</strong>
+              Solde<strong>{formatChips(me.chips)}</strong>
               <Refill at={me.refillAt} chips={me.chips} />
             </span>
           </div>
@@ -277,19 +289,23 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
                   key={value}
                   className="token"
                   style={{ backgroundColor: color }}
-                  aria-pressed={selected === value}
+                  aria-pressed={!allIn && selected === value}
                   disabled={!open || value > available}
-                  onClick={() => setSelected(value)}
+                  onClick={() => { setAllInRound(null); setSelected(value); }}
                 >
                   <span>{value}</span>
                 </button>
               ))}
             </div>
             <div className="bet-shortcuts">
-              <button disabled={!total || !open} onClick={() => send("undo")}>
+              <button disabled={!open || available < 5} aria-pressed={allIn}
+                onClick={() => setAllInRound(allIn ? null : table.round)}>
+                {allIn ? "✓ Tapis" : "Tapis"}
+              </button>
+              <button disabled={!total || !open} onClick={() => { setAllInRound(null); send("undo"); }}>
                 Annuler
               </button>
-              <button disabled={!total || !open} onClick={() => send("clear")}>
+              <button disabled={!total || !open} onClick={() => { setAllInRound(null); send("clear"); }}>
                 Effacer
               </button>
             </div>
@@ -306,8 +322,8 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
                   {!p.connected
                     ? "Absent"
                     : paid
-                      ? `${p.payout > 0 ? "+" : ""}${p.payout}`
-                      : `${totalStake(p.wagers)} misés`}
+                      ? `${p.payout > 0 ? "+" : ""}${formatChips(p.payout)}`
+                      : `${formatChips(totalStake(p.wagers))} misés`}
                 </b>
               </div>
             ))}
@@ -323,7 +339,7 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
         </p>
         <p>
           Choisissez un jeton puis touchez une case pour miser. Chaque clic ajoute un jeton. Vous avez
-          20 secondes et pouvez miser jusqu’à 500 jetons par tour.
+          20 secondes et pouvez miser jusqu’à la totalité de votre solde par tour.
         </p>
         <p>
           Un numéro gagnant rapporte 35 fois la mise. Une douzaine ou une colonne (2:1) rapporte 2 fois
@@ -346,7 +362,3 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
     </div>
   );
 }
-
-
-
-

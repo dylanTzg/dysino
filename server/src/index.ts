@@ -1,6 +1,7 @@
 ﻿import { Hall } from "./rooms/Hall";
 import { validKey, wallets } from "./game/wallet";
 import { RouletteRoom } from "./rooms/RouletteRoom";
+import { ChessRoom } from "./rooms/ChessRoom";
 import { Server } from "colyseus";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import { BlackjackRoom } from "./rooms/BlackjackRoom";
@@ -38,6 +39,7 @@ const gameServer = new Server({
 gameServer.define("hall", Hall);
 gameServer.define("roulette", RouletteRoom);
 gameServer.define("blackjack", BlackjackRoom);
+gameServer.define("chess", ChessRoom);
 
 gameServer
   .listen(port)

@@ -1,4 +1,4 @@
-﻿.lobby {
+.lobby {
   --gold: #f0cb86;
   --muted: #abc2ba;
   min-height: 100%;
@@ -79,7 +79,7 @@ button:enabled {cursor:pointer}
 .salon label {display:block;font-size:14px;font-weight:600;margin:18px 0 8px}
 .field {background:#061a18;border:1px solid #39524c;border-radius:12px;padding:0 16px;color:#93aaa2}
 .field:focus-within {border-color:var(--gold);box-shadow:0 0 0 3px #f4ca751c}
-.field input {height:52px;flex:1;min-width:0;outline:none;color:white;font-size:16px}
+.field input {height:52px;flex:1;min-width:0;outline:none;border:0;background:transparent;padding:0;color:white;font-size:16px}
 .field input::placeholder {color:#88a49a}
 .salon [role=alert] {color:#ffb5a9;margin-top:12px}
 .lobby .start {
@@ -129,4 +129,77 @@ button:enabled {cursor:pointer}
 }
 @media(max-height:680px) and (max-width:800px){
  .lobby main > .roulette-wheel {display:none}
+}
+
+
+/* Conserver le fond du champ lors du remplissage automatique de Chromium. */
+.lobby .field {overflow:hidden; color-scheme:dark}
+.lobby .field input {appearance:none; caret-color:var(--gold); border-radius:0}
+.lobby .field input:is(:autofill, :-webkit-autofill) {
+  -webkit-text-fill-color:#fff;
+  box-shadow:0 0 0 1000px #061a18 inset;
+}
+
+
+.lobby{
+ --gold:#ffda8b;--muted:#c0b9d1;
+ background: radial-gradient(ellipse at 30% 43%,#471d50 0%,transparent 50%),radial-gradient(ellipse at 90% 94%,#143541,transparent 55%),#100f1c;
+ isolation:isolate;position:relative
+}
+.lobby::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:repeating-linear-gradient(45deg,transparent 0 42px,#ffdb8d06 42px 43px),repeating-linear-gradient(-45deg,transparent 0 42px,#ffdb8d06 42px 43px)}
+.lobby main{padding-block:26px}
+.lobby .salon{background:linear-gradient(145deg,#282238f5,#131822fa);border-color:#f6cb8d50;box-shadow:0 24px 72px #0006,inset 0 1px #fff2}
+.lobby .salon :is(.field,.modes,.lobby-wallet){background:#100f1d;border-color:#51485e}
+.lobby .salon .field:focus-within{border-color:var(--gold)}
+.lobby .field input:is(:autofill, :-webkit-autofill){box-shadow:0 0 0 1000px #100f1d inset}
+.lobby .salon .modes [aria-pressed=true]{background:#47364b;color:#ffe5ae;border-color:#f9c9816e}
+.lobby .start{background:linear-gradient(100deg,#ffe6ab,#edb761,#ffe6ab);background-size:190%;transition:background-position .45s,transform .25s}
+.lobby .start:hover{background-position:right;transform:translateY(-2px)}
+.runway{width:53%;height:clamp(390px,68vh,600px);position:relative;display:grid;place-items:center}
+.try-model{touch-action:none;cursor:grab;height:195px;position:relative;overflow:hidden;border-radius:20px;background:radial-gradient(ellipse at center,#653e64,transparent 68%)}
+.try-model:active{cursor:grabbing}
+.runway .try-model{position:absolute;inset:0 0 62px;height:auto;background:none}
+.runway-ring{position:absolute;top:44%;width:81%;aspect-ratio:1;transform:translateY(-50%);border:1px solid #ffc27580;border-radius:50%;box-shadow:0 0 58px #ff82ea16,inset 0 0 36px #f3909617;background:radial-gradient(circle,#72375044,#ae6b5815 48%,#20132988 74%)}
+.runway-ring::after,.runway-ring::before{content:"";position:absolute;inset:4%;border:1px dashed #ffd3877a;border-radius:100%;animation:orbit-turn 90s linear infinite}
+.runway-ring::after{inset:11%;border:3px solid #ffbd7957;box-shadow:0 0 22px #ffc27722}
+.runway-stars{position:absolute;top:11%;left:13%;font:42px Georgia;color:#ffdc88;text-shadow:18vw 18vh 32px #ffa4ce;animation:sparkle 3s ease-in-out infinite alternate}
+.runway-picker{position:absolute;bottom:0;display:flex;align-items:center;gap:12px;text-align:center;border-radius:40px;padding:8px 10px;background:#100e1ed9;border:1px solid #f4c57838}
+.runway-picker>div{min-width:170px}
+.runway-picker strong{display:block;font:600 19px Georgia}
+.runway-picker small{font-size:9px;letter-spacing:1.9px;color:var(--gold)}
+.lobby .runway-picker button{font:30px Georgia;background:#fff1;border-radius:50%;width:44px;color:#ffdb97}
+.lobby .runway-picker button:hover{background:#ffcf9040}
+@keyframes orbit-turn{to{transform:rotate(360deg)}}
+@keyframes sparkle{to{transform:scale(.62) rotate(24deg);opacity:.5}}
+@media(max-width:800px){
+ .lobby main{padding-block:9px;gap:9px}
+ .runway{width:min(92vw,320px);height:clamp(185px,28vh,285px)}
+ .runway .try-model{bottom:38px}
+ .runway-ring{height:74%;width:auto;top:41%}
+ .runway-picker{padding:2px 6px;gap:3px}
+ .runway-picker small{display:none}
+ .runway-picker strong{font-size:15px}
+ .runway-picker>div{min-width:140px}
+ .lobby .runway-picker button{min-height:32px;width:32px;font-size:23px}
+ .runway-stars{font-size:22px}
+}
+@media(max-width:800px) and (max-height:680px){.runway{display:none}}
+@media(prefers-reduced-motion:reduce){.runway-ring::before,.runway-ring::after,.runway-stars{animation:none}}
+
+
+/* Vitrine en laiton et velours */
+.lobby{background:radial-gradient(ellipse at 29% 42%,#68294392,transparent 48%),radial-gradient(ellipse at 79% 100%,#0a3b46b3,transparent 56%),#100e1c}
+.lobby .salon{background:linear-gradient(142deg,#302436f5,#131827f7 73%);box-shadow:0 28px 80px #0006,inset 0 1px #fff2;border-color:#ecc07a55}
+.lobby .salon .modes [aria-pressed=true]{background:linear-gradient(135deg,#64354d,#3d2c40);box-shadow:inset 0 1px #fff1}
+.lobby .start{box-shadow:inset 0 1px 0 #fff6cf,0 4px 0 #905023,0 7px 20px #ec964424}
+.lobby .runway-ring{background:radial-gradient(ellipse at 50% 45%,#da905040,transparent 49%),repeating-conic-gradient(from 2deg,#ffdab804 0 1deg,transparent 1deg 8deg),linear-gradient(135deg,#301430,#371e31 56%,#163034);border-color:#ffcc78b8;box-shadow:inset 0 0 0 6px #291726,inset 0 0 0 7px #fbc57166,inset 0 0 48px #ffc66a35,0 0 54px #e1536f35}
+.lobby .runway-ring::before{inset:5%;border:none;background:repeating-conic-gradient(#ecbd71 0 1deg,transparent 1deg 5deg);mask-image:radial-gradient(closest-side,transparent 93%,#000 94%)}
+.lobby .runway-ring::after{inset:10%;box-shadow:inset 0 0 45px #ffc58d1f,0 0 0 3px #2b1624,0 0 0 4px #ffdf933d;border:1px solid #ffce75ba}
+.lobby .runway-picker{background:linear-gradient(140deg,#2c1a2c,#121321);box-shadow:0 5px 25px #09071477;border-color:#d9945866}
+.lobby .runway-picker button{background:linear-gradient(140deg,#ffc78424,#fff1);border:1px solid #ffd48644}
+@media(min-width:801px){
+ .lobby .runway-ring{width:min(79%,54vh);top:43%}
+ .lobby .runway::before{content:"";position:absolute;inset:3% 0 17%;background:repeating-linear-gradient(90deg,#ffca760c 0 1px,transparent 1px 8px);mask-image:radial-gradient(ellipse,#000 43%,transparent 69%)}
+ .lobby .salon{position:relative}
+ .lobby .salon::before{content:"◆";color:#ffdc91;position:absolute;top:-11px;left:25%;width:50%;text-align:center;line-height:20px;background:linear-gradient(90deg,transparent,#ecb967 40%,transparent 40% 60%,#ecb967 60%,transparent) center/100% 1px no-repeat}
 }

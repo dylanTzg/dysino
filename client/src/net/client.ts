@@ -64,7 +64,7 @@ export const guestKey = (() => {
   }
   return fresh;
 })();
-export async function fetchBalance(): Promise<{ chips: number; refillAt: number }> {
+export async function fetchBalance(): Promise<{ chips: number; cash?: number; refillAt: number }> {
   const response = await fetch(url.replace(/^ws/, "http").replace(/\/$/, "") + "/balance", {
     headers: { Authorization: "Bearer " + guestKey },
     cache: "no-store",

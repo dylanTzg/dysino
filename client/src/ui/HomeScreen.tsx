@@ -1,10 +1,12 @@
-﻿import { LobbyWallet } from "./Wallet";
+import { LobbyWallet } from "./Wallet";
 import { useRef, useState } from "react";
-import { DEFAULT_CONFIG as rules } from "@blackjack/shared";
+import { DEFAULT_CONFIG as rules, REFILL_AMOUNT } from "@blackjack/shared";
 import type { ConnectionStatus } from "../net/useGameRoom";
 
 
+import {lazy,Suspense} from "react";
 import TableArt from "./TableArt";
+const Runway=lazy(()=>import("../scene/Runway"));
 import "./lobby.css";
 
 interface Props {
@@ -59,7 +61,7 @@ export default function HomeScreen({ status, error, onCreate, onJoin }: Props) {
   const busy = status === "connecting";
 
   return (
-    <div className="lobby">
+    <div className="lobby" onContextMenu={event=>event.preventDefault()}>
       <header>
         <div className="wordmark">
           <span aria-hidden="true">♠</span> The Dysino
@@ -69,7 +71,7 @@ export default function HomeScreen({ status, error, onCreate, onJoin }: Props) {
         </button>
       </header>
       <main>
-        <TableArt />
+        <Suspense fallback={<TableArt/>}><Runway/></Suspense>
         <form
           className="salon"
           onSubmit={(event) => {
@@ -89,9 +91,9 @@ export default function HomeScreen({ status, error, onCreate, onJoin }: Props) {
             <Icon name="lock" /> Casino privé
           </div>
           <h1>Jouer entre amis</h1>
-          <p>Jusqu’à {rules.maxPlayers} joueurs · Bar · Boutique · Tables 3D</p>
+          <p>Jusqu’à {rules.maxPlayers} joueurs · Casino · Party · 10 mini-jeux</p>
           <LobbyWallet />
-          <div className="modes" role="group" aria-label="Accès à le salon">
+          <div className="modes" role="group" aria-label="Accès au salon">
             {[false, true].map((mode) => (
               <button
                 key={String(mode)}
@@ -175,16 +177,19 @@ export default function HomeScreen({ status, error, onCreate, onJoin }: Props) {
           <Icon name="close" />
         </button>
         <h2 id="rules">Règles du jeu</h2>
-        <h3>Dans le salon</h3><p>Déplacez-vous avec ZQSD, les flèches ou le joystick. Touchez une destination pour y marcher. Interagissez avec E. Retirez des espèces au distributeur pour vos achats. Un jeton vaut une unité. Les espèces comptent dans le plafond de recharge.</p><h3>Vos jetons</h3>
+        <h3>Dans le salon</h3><p>Ouvrez les emotes avec G, puis choisissez un geste de 1 à 6. Au lounge, utilisez E pour vous asseoir ou vous lever.</p><p>Déplacez-vous avec ZQSD, les flèches ou le joystick. Touchez une destination pour y marcher. Interagissez avec E. Retirez des espèces au distributeur pour vos achats. Un jeton vaut une unité. Les espèces comptent dans le plafond de recharge.</p><h3>Vos jetons</h3>
         <p>
-          Un nouveau profil reçoit 600 jetons. Sous ce seuil, le serveur ajoute 20 jetons toutes les 3
-          minutes, même hors ligne, jusqu’à 600. Vos gains au-delà restent acquis. Gardez le même
+          Un nouveau profil reçoit {rules.startingChips.toLocaleString("fr-FR")} jetons. Sous ce seuil, le serveur ajoute {REFILL_AMOUNT} jetons par minute, même hors ligne, jusqu’à ce plafond. Vos gains au-delà restent acquis. Gardez le même
           navigateur et ouvrez une table à la fois.
         </p>
+        <h3>Dysino Party</h3>
+        <p>Dans le salon, cliquez tous sur Party. Le premier arrivé choisit une épreuve ou le tournoi en cinq manches. Déplacez-vous avec les flèches, sautez avec Espace et utilisez E pour agir. Le tribunal et l’imposteur demandent au moins trois joueurs.</p>
+        <h3>Jackpot</h3>
+        <p>Rejoignez les machines à côté du distributeur. Misez 5, 10 ou 25 jetons fictifs. Deux symboles identiques rendent la mise. Trois symboles identiques rapportent de 10 à 30 fois la mise, mise comprise.</p>
         <h3>Roulette européenne</h3>
         <p>
           Choisissez un jeton et touchez une ou plusieurs cases avant la fin des 20 secondes. Vous
-          pouvez miser jusqu’à 500 jetons par tour. Un numéro exact rapporte 35 fois la mise, une
+          pouvez miser jusqu’à la totalité de votre solde par tour. Un numéro exact rapporte 35 fois la mise, une
           douzaine ou une colonne 2 fois, les autres paris 1 fois. La mise gagnante est aussi rendue. Si
           le zéro sort, seul le pari sur le zéro gagne.
         </p>
@@ -196,10 +201,11 @@ export default function HomeScreen({ status, error, onCreate, onJoin }: Props) {
         </p>
         <h3>Mises</h3>
         <p>
-          Ajoutez de {rules.minBet} à {rules.maxBet} jetons en {rules.bettingDurationMs / 1000}{" "}
-          secondes. La mise est automatique à la fin du décompte. Sans mise, vous passez la manche.
+          Vous avez {rules.bettingDurationMs / 1000} secondes pour miser au moins {rules.minBet}{" "}
+          jetons, dans la limite de votre solde. La mise est automatique à la fin du décompte. Sans mise,
+          vous passez la manche.
         </p>
-        <h3>Votre tour</h3>
+        <h3>Votre tour</h3><p>Une paire de même rang permet un split si vous avez de quoi poser une seconde mise identique. Chaque main peut être doublée. Un 21 après split paie 1 pour 1.</p>
         <p>
           Tirez une carte, restez sur votre total ou doublez votre mise avec vos deux premières cartes
           pour recevoir une seule carte. Après {rules.decisionDurationMs / 1000} secondes, vous restez
@@ -215,5 +221,3 @@ export default function HomeScreen({ status, error, onCreate, onJoin }: Props) {
     </div>
   );
 }
-
-

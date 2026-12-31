@@ -1,4 +1,6 @@
-﻿/**
+export { AVATAR_SHIRT_COLORS } from "@blackjack/shared";
+
+/**
  * Géométrie de la table et placement des éléments de jeu.
  * La table est un cercle de rayon ~4.3 ; le joueur local occupe toujours
  * la place 0, côté caméra (z positif). Le croupier se tient derrière la
@@ -31,10 +33,6 @@ export const DEALER_CARDS_POS: [number, number, number] = [0, CARD_Y, -2.9];
 /** Sabot à cartes, à portée de main du croupier. */
 export const SHOE_POS: [number, number, number] = [-2.0, TABLE_Y + 0.14, -3.4];
 
-/** Couleurs cartoon des avatars, par place. */
-export const AVATAR_SHIRT_COLORS = ["#e74c3c", "#3498db", "#2ecc71", "#f1c40f", "#9b59b6"];
-
-
 /** Rayon auquel les avatars sont assis (à l'extérieur du bord de table). */
 export const AVATAR_RADIUS = 5.1;
 
@@ -55,51 +53,50 @@ export function avatarTransform(seatIndex: number): {
   };
 }
 
-/** Rotation Y pour qu'une carte posée à (x, z) ait son haut tourné vers le centre. */
-function facingCenter(x: number, z: number): number {
-  return Math.atan2(x, z);
-}
+// Zones du tapis vues depuis la caméra. Chaque paire reste dans sa zone,
+// y compris lorsque les cinq places sont occupées et que M2 est doublée.
+const zones = [
+  [0, 2.03],
+  [-2.46, 0.38],
+  [-1.65, -1.48],
+  [1.65, -1.48],
+  [2.46, 0.38],
+] as const;
 
-/** Position et orientation d'une carte dans une main en éventail devant la place. */
-export function cardPosition(
-  seatIndex: number,
-  cardIndex: number,
-  cardCount: number,
-): { position: [number, number, number]; rotationY: number } {
-  const anchor = SEAT_ANCHORS[seatIndex] ?? SEAT_ANCHORS[0]!;
-  const [x, , z] = anchor.position;
-  const len = Math.hypot(x, z) || 1;
-  // Avance vers le centre de la table.
-  const towardX = (-x / len) * 1.05;
-  const towardZ = (-z / len) * 1.05;
-  // Éventail perpendiculaire à la direction du centre.
-  const spread = 0.36;
-  const offset = (cardIndex - (cardCount - 1) / 2) * spread;
-  const perpX = (-z / len) * 1;
-  const perpZ = (x / len) * 1;
+export function handLayout(seat: number, index: number, count: number, cards: number) {
+  const local = seat === 0;
+  const split = count > 1;
+  const [center, z] = zones[seat] ?? zones[0];
+  const side = index === 0 ? -1 : 1;
+  const x = center + (split ? side * (local ? 0.92 : 0.65) : 0);
+  const scale = local ? (split ? 1.08 : 1.2) : split ? 0.74 : 0.94;
+  const span = local ? (split ? 0.89 : 1.56) : split ? 0.69 : 1.12;
+  const gap = Math.min(0.35 * scale, span / Math.max(1, cards - 1));
+  const bet: [number, number, number] = local
+    ? [split ? side * 2.14 : -1.56, TABLE_Y + 0.02, z]
+    : [x, TABLE_Y + 0.02, z + (split ? 0.66 : 0.78)];
+  const badge: [number, number, number] = [x, CARD_Y + 0.08, z - scale * 0.48 - (local ? 0.31 : 0.21)];
   return {
-    position: [
-      x + towardX + perpX * offset,
-      CARD_Y + cardIndex * 0.002,
-      z + towardZ + perpZ * offset,
-    ],
-    rotationY: facingCenter(x, z) + offset * 0.4,
+    x,
+    z,
+    scale,
+    bet,
+    badge,
+    card(i: number) {
+      const offset = (i - (cards - 1) / 2) * gap;
+      const position: [number, number, number] = [
+        x + offset,
+        CARD_Y + i * 0.003,
+        z + offset * offset * 0.13,
+      ];
+      return { position, rotationY: -offset * 0.22 };
+    },
   };
 }
 
-/** Emplacement du tapis de mise devant une place. */
-export function betSpotPosition(seatIndex: number): [number, number, number] {
-  // La mise locale reste à gauche de l'éventail et au-dessus des commandes.
-  if (seatIndex === 0) return [-1.34, TABLE_Y + 0.015, 1.94];
-  const anchor = SEAT_ANCHORS[seatIndex] ?? SEAT_ANCHORS[0]!;
-  const [x, , z] = anchor.position;
-  const len = Math.hypot(x, z) || 1;
-  return [x - (x / len) * 0.29, TABLE_Y + 0.015, z - (z / len) * 0.29];
-}
-
 /**
- * Attribution des places : le joueur local occupe toujours la place 0 ;
- * les autres remplissent les places restantes dans un ordre stable.
+ * Attribution des places de caméra : le joueur local occupe la place 0.
+ * Le portrait et la couleur utilisent séparément la place serveur du joueur.
  */
 export function assignSeats(playerIds: string[], selfId: string): Map<string, number> {
   const seats = new Map<string, number>();
@@ -111,3 +108,18 @@ export function assignSeats(playerIds: string[], selfId: string): Map<string, nu
   return seats;
 }
 
+/** Aligne les piles sur le tapis, à l'écart de la deuxième main et du bord. */
+export function sharedBetLayout(seat: number, split: boolean, piles: number) {
+  const [x, y, z] = handLayout(seat, 0, split ? 2 : 1, 0).bet;
+  const local = seat === 0;
+  const gaps = Math.max(1, piles - 1);
+  // Devant une main séparée, laisser une marge à la pile de M2.
+  const spacing = local
+    ? Math.min(.61, (3.15 + x) / gaps)
+    : split ? Math.min(.47, 1.24 / gaps) : .5;
+  const scale = Math.min(local ? 1 : .86, spacing / .55);
+  const width = gaps * spacing;
+  // La mise locale est à gauche des cartes. Les autres sont devant leur main.
+  const left = local ? x - width : Math.max(-3.64, x - width / 2);
+  return { left, y, z, spacing, scale, width };
+}

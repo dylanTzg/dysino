@@ -46,18 +46,20 @@ export default function Dealer({ reaction, cardCount, phase, message, total, sof
     return () => clearTimeout(id);
   }, [message]);
 
-  // Geste de distribution à chaque nouvelle carte.
+  // Geste de distribution à chaque nouvelle carte — ample et théâtral.
   useEffect(() => {
     if (cardCount > prevCards.current && armLeft.current) {
       gsap
+        .timeline()
         .fromTo(
           armLeft.current.rotation,
-          { x: 0 },
-          { x: -0.82, duration: 0.28, yoyo: true, repeat: 1, ease: "power2.inOut" },
+          { x: 0, z: 0 },
+          { x: -1.35, z: 0.35, duration: 0.4, ease: "power2.out" },
         )
-        .eventCallback("onComplete", () => {
-          if (armLeft.current) armLeft.current.rotation.x = 0;
-        });
+        .to(armLeft.current.rotation, {
+          x: -0.4, z: -0.2, duration: 0.35, yoyo: true, repeat: 1, ease: "power2.inOut",
+        })
+        .to(armLeft.current.rotation, { x: 0, z: 0, duration: 0.3, ease: "power2.out" });
     }
     prevCards.current = cardCount;
   }, [cardCount]);
@@ -102,7 +104,7 @@ export default function Dealer({ reaction, cardCount, phase, message, total, sof
         >
           <div
             ref={bubble}
-            className="relative whitespace-nowrap rounded-2xl border border-amber-900/50 bg-black/85 px-4 py-2 text-sm font-medium text-amber-200 shadow-xl backdrop-blur"
+            className="dealer-bubble relative whitespace-nowrap rounded-2xl border border-amber-900/50 bg-black/85 px-4 py-2 text-sm font-medium text-amber-200 shadow-xl backdrop-blur"
           >
             {message}
             <div className="absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b border-r border-amber-900/50 bg-black/85" />

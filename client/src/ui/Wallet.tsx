@@ -1,3 +1,4 @@
+import { formatChips } from "../formatChips";
 ﻿import { useState, useEffect } from "react";
 import { DEFAULT_CONFIG, REFILL_AMOUNT, REFILL_MS } from "@blackjack/shared";
 import { fetchBalance } from "../net/client";
@@ -45,12 +46,12 @@ export function LobbyWallet() {
   }, []);
   return (
     <div className="lobby-wallet">
-      <strong>{wallet ? wallet.chips.toLocaleString("fr-FR") + " jetons" : "Solde invité"}</strong>
+      <strong>{wallet ? formatChips(wallet.chips) + " jetons" : "Solde invité"}</strong>
       {wallet?.refillAt ? (
-        <Refill at={wallet.refillAt} chips={wallet.chips} />
+        <Refill at={wallet.refillAt} chips={wallet.chips + (wallet.cash ?? 0)} />
       ) : (
         <span>
-          +{REFILL_AMOUNT} toutes les {REFILL_MS / 60000} min jusqu’à {DEFAULT_CONFIG.startingChips}
+          +{REFILL_AMOUNT} {REFILL_MS === 60000 ? "par minute" : `toutes les ${REFILL_MS / 60000} min`} jusqu’à {formatChips(DEFAULT_CONFIG.startingChips)}
         </span>
       )}
     </div>

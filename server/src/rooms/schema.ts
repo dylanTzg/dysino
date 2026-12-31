@@ -1,4 +1,4 @@
-﻿import { schema, t, type SchemaType } from "@colyseus/schema";
+import { schema, t, type SchemaType } from "@colyseus/schema";
 
 /**
  * État synchronisé de la table (schema v5, style `schema()`).
@@ -14,15 +14,32 @@ export const CardState = schema(
 );
 export type CardState = SchemaType<typeof CardState>;
 
+export const HandState = schema(
+  {
+    bet: t.number(),
+    cards: t.array(CardState),
+    stood: t.boolean(),
+    doubled: t.boolean(),
+    result: t.string(),
+    payout: t.number(),
+    fromSplit: t.boolean(),
+  },
+  "HandState",
+);
+export type HandState = SchemaType<typeof HandState>;
+
 export const PlayerState = schema(
   {
     id: t.string(),
     name: t.string(),
+    seat: t.number(),
     skin:t.string(),extra:t.string(),
     chips: t.number(),
     refillAt: t.number(),
     bet: t.number(),
     cards: t.array(CardState),
+    hands: t.array(HandState),
+    activeHand: t.number(),
     stood: t.boolean(),
     doubled: t.boolean(),
     sittingOut: t.boolean(),
@@ -30,6 +47,10 @@ export const PlayerState = schema(
     result: t.string(),
     payout: t.number(),
     /** Paris annexes : mises et résultats ("" pendant la manche). */
+    followTarget: t.string(),
+    followName: t.string(),
+    followAmount: t.number(),
+    followPayout: t.number(),
     sidePair: t.number(),
     sideDealerBust: t.number(),
     sidePayout: t.number(),
@@ -47,6 +68,7 @@ export const BlackjackState = schema(
     activePlayerId: t.string(),
     phaseEndsAt: t.number(),
     dealerHoleHidden: t.boolean(),
+    dealerBeat: t.number(),
     dealerCards: t.array(CardState),
     shoeRemaining: t.number(),
     players: t.map(PlayerState),
@@ -54,6 +76,3 @@ export const BlackjackState = schema(
   "BlackjackState",
 );
 export type BlackjackState = SchemaType<typeof BlackjackState>;
-
-
-

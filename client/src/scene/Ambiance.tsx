@@ -1,4 +1,5 @@
-﻿import CasinoLounge from "./CasinoLounge";
+import { useThree } from "@react-three/fiber";
+import CasinoLounge from "./CasinoLounge";
 import NightView from "./NightView";
 import { useMemo } from "react";
 import * as THREE from "three";
@@ -45,8 +46,9 @@ function useNeonTexture(title: string): THREE.CanvasTexture {
  * « BLACKJACK » (repris par le bloom), guirlandes lumineuses, comptoir de bar
  * avec bouteilles, plante verte. Donne de la profondeur et de la vie à la scène.
  */
-export default function Ambiance({title = "BLACKJACK",hall=false}: {title?:string;hall?:boolean}) {
+export default function Ambiance({title = "BLACKJACK",hall=false,open=false}: {title?:string;hall?:boolean;open?:boolean}) {
   const neon = useNeonTexture(title);
+  const portrait = useThree(s => open && s.size.width < s.size.height);
 
   // Guirlande : arc de petites ampoules chaudes au-dessus du bar.
   const bulbs = useMemo(() => {
@@ -63,26 +65,26 @@ export default function Ambiance({title = "BLACKJACK",hall=false}: {title?:strin
 
   return (
     <group>
-      <CasinoLounge hall={hall}/>
-      <NightView />
-      {/* Mur du fond */}
-      <mesh position={[0, 4, -10.5]} receiveShadow>
+      {!open && <CasinoLounge hall={hall}/>}
+      {!open && <NightView />}
+      {/* Mur du fond — supprimé en mode rooftop (open) pour laisser voir Paris */}
+      {!open && <mesh position={[0, 4, -10.5]} receiveShadow>
         <planeGeometry args={[30, 12]} />
         <meshStandardMaterial color="#342848" roughness={0.95} />
-      </mesh>
-      {/* Murs latéraux suggérés */}
-      <mesh position={[-11, 4, -4]} rotation-y={Math.PI / 2} receiveShadow>
-        <planeGeometry args={[16, 12]} />
+      </mesh>}
+      {/* Murs latéraux — supprimés en mode rooftop */}
+      {!open && <mesh position={[-11, 4, -4]} rotation-y={Math.PI / 2} receiveShadow>
+        <planeGeometry args={[hall?26:16, 12]} />
         <meshStandardMaterial color="#2c2140" roughness={0.95} />
-      </mesh>
-      <mesh position={[11, 4, -4]} rotation-y={-Math.PI / 2} receiveShadow>
-        <planeGeometry args={[16, 12]} />
+      </mesh>}
+      {!open && <mesh position={[11, 4, -4]} rotation-y={-Math.PI / 2} receiveShadow>
+        <planeGeometry args={[hall?26:16, 12]} />
         <meshStandardMaterial color="#2c2140" roughness={0.95} />
-      </mesh>
+      </mesh>}
 
       {/* Néon BLACKJACK (insensible au brouillard, couleur HDR > 1 pour
           déclencher le bloom malgré son seuil élevé) */}
-      <mesh position={[0, 4.12, -9.9]}>
+      <mesh position={[portrait ? .8 : 0, 4.12, -9.9]} scale={portrait ? .75 : 1}>
         <planeGeometry args={[6.1, 1.52]} />
         <meshBasicMaterial
           map={neon}
@@ -93,11 +95,11 @@ export default function Ambiance({title = "BLACKJACK",hall=false}: {title?:strin
           color={new THREE.Color(1.4, 1.4, 1.4)}
         />
       </mesh>
-      {/* Lueur portée par le néon sur le mur */}
+      {/* Lueur portée par le néon */}
       <pointLight position={[0, 3.9, -9.2]} intensity={40} color="#ff4fd8" distance={12} decay={2} />
 
       {/* Guirlande d'ampoules (insensibles au brouillard) */}
-      {bulbs.map((bulb, i) => (
+      {!open && bulbs.map((bulb, i) => (
         <mesh key={i} position={bulb.position}>
           <sphereGeometry args={[0.06, 10, 8]} />
           <meshBasicMaterial
@@ -145,7 +147,7 @@ export default function Ambiance({title = "BLACKJACK",hall=false}: {title?:strin
       </group>
 
       {/* Plante verte à gauche */}
-      <group position={[-4.18, 0, -7.3]}>
+      <group position={hall?[-8.75,0,-7.35]:[-4.18, 0, -7.3]}>
         <mesh position={[0, 0.22, 0]} castShadow receiveShadow>
           <cylinderGeometry args={[0.26, 0.2, 0.44, 16]} />
           <meshStandardMaterial color="#b5651d" roughness={0.7} />
@@ -207,8 +209,8 @@ export default function Ambiance({title = "BLACKJACK",hall=false}: {title?:strin
       </group>
 
       {/* Cadres muraux à motifs de cartes */}
-      <Frame position={[-6.65, 4.4, -10.4]} />
-      <Frame position={[6.65, 4.4, -10.4]} />
+      {!open && <Frame position={[-6.65, 4.4, -10.4]} />}
+      {!open && <Frame position={[6.65, 4.4, -10.4]} />}
     </group>
   );
 }
@@ -255,5 +257,3 @@ function Frame({ position }: { position: [number, number, number] }) {
     </group>
   );
 }
-
-

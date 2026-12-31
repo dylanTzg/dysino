@@ -4,7 +4,6 @@ export const wheel = [
   9, 22, 18, 29, 7, 28, 12, 35, 3, 26,
 ];
 export const spinMs = 6000;
-export const stakes = [5, 10, 25, 50, 100, 500];
 export const outsideBets = {
   low: "1–18",
   even: "Pair",
@@ -50,7 +49,7 @@ export function validWager(value: unknown): value is Wager {
   if (!value || typeof value !== "object") return false;
   const { spot, amount } = value as Wager;
   return (
-    stakes.includes(amount) &&
+    Number.isSafeInteger(amount) && amount >= 5 &&
     typeof spot === "string" &&
     (Object.hasOwn(outsideBets, spot) || /^(?:[0-9]|[12][0-9]|3[0-6])$/.test(spot))
   );

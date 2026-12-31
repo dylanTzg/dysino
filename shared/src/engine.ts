@@ -2,6 +2,7 @@ import { buildShoe, cardBaseValue, SUIT_IS_RED, type Card } from "./cards";
 import type { GameConfig } from "./config";
 import { handValue, isBlackjack, isBust } from "./hand";
 import type {
+  ClientPlayer,
   PairTier,
   PlayerResult,
   RoomPhase,
@@ -40,6 +41,17 @@ export interface EnginePlayerInput {
   chips: number;
 }
 
+export interface EngineHand {
+  bet: number;
+  cards: Card[];
+  stood: boolean;
+  doubled: boolean;
+  result: PlayerResult | null;
+  /** Delta net de jetons pour cette main. */
+  payout: number;
+  fromSplit: boolean;
+}
+
 export interface EnginePlayer extends EnginePlayerInput {
   bet: number;
   cards: Card[];
@@ -55,6 +67,12 @@ export interface EnginePlayer extends EnginePlayerInput {
   sideOutcomes: SideBetOutcomes;
   /** Gain net total des paris annexes pour la manche. */
   sidePayout: number;
+  follow?: ClientPlayer["follow"];
+  /** Présent après un split ; les champs historiques décrivent la première main. */
+  hands?: EngineHand[];
+  activeHand?: number;
+  /** Cartes initiales conservées pour juger le pari annexe « Paire ». */
+  initialCards?: Card[];
 }
 
 export type EnginePhase = Exclude<RoomPhase, "betting">;
@@ -112,13 +130,16 @@ export class BlackjackEngine {
 
   /** Remélange un sabot neuf quand il reste moins que le seuil configuré. */
   private ensureShoe(): void {
-    if (this.shoe.length < this.totalCards() * this.config.reshuffleThreshold) {
+    if (!this.shoe.length || this.shoe.length < this.totalCards() * this.config.reshuffleThreshold) {
       this.shoe = buildShoe(this.config.decks);
       shuffleInPlace(this.shoe, this.rng);
     }
   }
 
   private draw(): Card {
+    // En cours de manche, finir le sabot avant d'en mélanger un neuf.
+    // Cela préserve notamment la première pioche d'un split à cheval sur deux sabots.
+    if (!this.shoe.length) this.ensureShoe();
     const card = this.shoe.pop();
     if (!card) throw new Error("Sabot vide");
     return card;
@@ -131,6 +152,7 @@ export class BlackjackEngine {
   startRound(
     bets: ReadonlyMap<string, number>,
     sideBets: ReadonlyMap<string, SideBetStakes> = new Map(),
+    follows: ReadonlyMap<string, { target: string; amount: number }> = new Map(),
   ): void {
     this.ensureShoe();
     this.round += 1;
@@ -139,6 +161,9 @@ export class BlackjackEngine {
     this.activePlayerId = null;
 
     for (const p of this.players) {
+      p.hands = undefined;
+      p.activeHand = 0;
+      p.initialCards = [];
       p.cards = [];
       p.stood = false;
       p.doubled = false;
@@ -165,6 +190,18 @@ export class BlackjackEngine {
       p.sidePayout = 0;
     }
 
+    // Un suivi ne distribue pas de cartes et ne donne aucun droit de jeu.
+    for (const p of this.players) {
+      p.follow = undefined;
+      const stake = follows.get(p.id);
+      if (!stake || !Number.isSafeInteger(stake.amount) ||
+          stake.amount < this.config.minBet || stake.amount > p.chips) continue;
+      const owner = this.players.find(other => other.id === stake.target);
+      if (!owner || owner === p || owner.sittingOut) continue;
+      p.follow = { target: owner.id, name: owner.name, amount: stake.amount, payout: 0 };
+      p.chips -= stake.amount;
+    }
+
     const active = this.players.filter((p) => !p.sittingOut);
     if (active.length === 0) {
       this.phase = "settlement";
@@ -177,6 +214,8 @@ export class BlackjackEngine {
       for (const p of active) p.cards.push(this.draw());
       this.dealerCards.push(this.draw());
     }
+
+    for (const p of this.players) p.initialCards = [...p.cards];
 
     // Le croupier vérifie son blackjack avant que les joueurs ne jouent,
     // quand sa carte visible est un as ou vaut 10.
@@ -198,14 +237,75 @@ export class BlackjackEngine {
     this.advance();
   }
 
+  /** Retourne les mains splittées ou une vue de la main historique unique. */
+  private views(p: EnginePlayer): EngineHand[] {
+    return p.hands ?? [{
+      bet: p.bet,
+      cards: p.cards,
+      stood: p.stood,
+      doubled: p.doubled,
+      result: p.result,
+      payout: p.payout,
+      fromSplit: false,
+    }];
+  }
+
+  private currentHand(p: EnginePlayer): EngineHand {
+    const hands = this.views(p);
+    return hands[p.activeHand ?? 0] ?? hands[0]!;
+  }
+
+  /** Synchronise les champs historiques sans perdre le gain agrégé du split. */
+  private commitHand(p: EnginePlayer, hand: EngineHand): void {
+    if (p.hands) {
+      const first = p.hands[0]!;
+      p.bet = first.bet;
+      p.cards = first.cards;
+      p.stood = first.stood;
+      p.doubled = first.doubled;
+      p.result = first.result;
+      p.payout = p.hands.reduce((total, current) => total + current.payout, 0);
+      return;
+    }
+    p.bet = hand.bet;
+    p.cards = hand.cards;
+    p.stood = hand.stood;
+    p.doubled = hand.doubled;
+    p.result = hand.result;
+    p.payout = hand.payout;
+  }
+
+  private playable(hand: EngineHand): boolean {
+    return !hand.stood && !isBust(hand.cards);
+  }
+
   private advance(): void {
     const active = this.players.filter((p) => !p.sittingOut);
     const currentIndex = active.findIndex((p) => p.id === this.activePlayerId);
+
+    if (currentIndex >= 0) {
+      const p = active[currentIndex]!;
+      const hands = this.views(p);
+      for (let i = (p.activeHand ?? 0) + 1; i < hands.length; i++) {
+        if (this.playable(hands[i]!)) {
+          p.activeHand = i;
+          this.activePlayerId = p.id;
+          this.commitHand(p, hands[i]!);
+          return;
+        }
+      }
+    }
+
     for (let i = currentIndex + 1; i < active.length; i++) {
       const p = active[i]!;
-      if (!p.stood && !isBust(p.cards)) {
-        this.activePlayerId = p.id;
-        return;
+      const hands = this.views(p);
+      for (let handIndex = 0; handIndex < hands.length; handIndex++) {
+        if (this.playable(hands[handIndex]!)) {
+          p.activeHand = handIndex;
+          this.activePlayerId = p.id;
+          this.commitHand(p, hands[handIndex]!);
+          return;
+        }
       }
     }
     this.activePlayerId = null;
@@ -228,34 +328,92 @@ export class BlackjackEngine {
 
   hit(id: string): void {
     const p = this.requireActive(id);
-    p.cards.push(this.draw());
-    // 21 ou dépassement : la main est servie automatiquement.
-    if (isBust(p.cards) || handValue(p.cards).total === 21) {
-      p.stood = true;
-      this.advance();
-    }
+    const hand = this.currentHand(p);
+    hand.cards.push(this.draw());
+    const done = isBust(hand.cards) || handValue(hand.cards).total === 21;
+    if (done) hand.stood = true;
+    this.commitHand(p, hand);
+    if (done) this.advance();
   }
 
   stand(id: string): void {
     const p = this.requireActive(id);
-    p.stood = true;
+    const hand = this.currentHand(p);
+    hand.stood = true;
+    this.commitHand(p, hand);
     this.advance();
   }
 
   double(id: string): void {
     const p = this.requireActive(id);
-    if (p.cards.length !== 2) {
+    const hand = this.currentHand(p);
+    if (hand.cards.length !== 2) {
       throw new Error("Doubler uniquement sur les deux premières cartes");
     }
-    if (p.chips < p.bet) {
+    if (p.chips < hand.bet) {
       throw new Error("Solde insuffisant pour doubler");
     }
-    p.chips -= p.bet;
-    p.bet *= 2;
-    p.doubled = true;
-    p.cards.push(this.draw());
-    p.stood = true;
+    const card = this.draw();
+    p.chips -= hand.bet;
+    hand.bet *= 2;
+    hand.doubled = true;
+    hand.cards.push(card);
+    hand.stood = true;
+    this.commitHand(p, hand);
     this.advance();
+  }
+
+  /** Sépare une paire de même rang en deux mains, sans re-split. */
+  split(id: string): void {
+    const p = this.requireActive(id);
+    if (p.hands && p.hands.length > 1) {
+      throw new Error("Une seule séparation est autorisée par main initiale");
+    }
+    const hand = this.currentHand(p);
+    if (
+      hand.cards.length !== 2 ||
+      hand.cards[0]!.rank !== hand.cards[1]!.rank
+    ) {
+      throw new Error("Split uniquement sur une paire de même rang");
+    }
+    if (p.chips < hand.bet) {
+      throw new Error("Solde insuffisant pour séparer");
+    }
+
+    const firstCard = hand.cards[0]!;
+    const secondCard = hand.cards[1]!;
+    const bet = hand.bet;
+    const firstDraw = this.draw();
+    const secondDraw = this.draw();
+    p.chips -= bet;
+
+    const first: EngineHand = {
+      bet,
+      cards: [firstCard, firstDraw],
+      stood: false,
+      doubled: false,
+      result: null,
+      payout: 0,
+      fromSplit: true,
+    };
+    const second: EngineHand = {
+      bet,
+      cards: [secondCard, secondDraw],
+      stood: false,
+      doubled: false,
+      result: null,
+      payout: 0,
+      fromSplit: true,
+    };
+    p.hands = [first, second];
+    p.activeHand = 0;
+    for (const current of p.hands) {
+      if (isBust(current.cards) || handValue(current.cards).total === 21) {
+        current.stood = true;
+      }
+    }
+    this.commitHand(p, first);
+    if (first.stood) this.advance();
   }
 
   /**
@@ -300,52 +458,61 @@ export class BlackjackEngine {
     const dealerBust = dealer.total > 21;
 
     for (const p of this.players) {
+      const hands = this.views(p);
       if (p.sittingOut) {
-        p.result = "sitting_out";
-        p.payout = 0;
+        for (const hand of hands) {
+          hand.result = "sitting_out";
+          hand.payout = 0;
+        }
+        this.commitHand(p, hands[0]!);
         continue;
       }
-      const value = handValue(p.cards);
-      const playerBlackjack = isBlackjack(p.cards);
 
-      let result: PlayerResult;
-      let profit: number;
-      if (value.total > 21) {
-        result = "bust";
-        profit = -p.bet;
-      } else if (dealerBlackjack && !playerBlackjack) {
-        result = "dealer_blackjack";
-        profit = -p.bet;
-      } else if (playerBlackjack && !dealerBlackjack) {
-        result = "blackjack";
-        profit = Math.round(p.bet * this.config.blackjackPayout);
-      } else if (playerBlackjack && dealerBlackjack) {
-        result = "push";
-        profit = 0;
-      } else if (dealerBust) {
-        result = "win";
-        profit = p.bet;
-      } else if (value.total > dealer.total) {
-        result = "win";
-        profit = p.bet;
-      } else if (value.total === dealer.total) {
-        result = "push";
-        profit = 0;
-      } else {
-        result = "lose";
-        profit = -p.bet;
+      for (const hand of hands) {
+        const value = handValue(hand.cards);
+        // Un 21 obtenu après un split n'est pas un blackjack naturel.
+        const playerBlackjack = !hand.fromSplit && isBlackjack(hand.cards);
+
+        let result: PlayerResult;
+        let profit: number;
+        if (value.total > 21) {
+          result = "bust";
+          profit = -hand.bet;
+        } else if (dealerBlackjack && !playerBlackjack) {
+          result = "dealer_blackjack";
+          profit = -hand.bet;
+        } else if (playerBlackjack && !dealerBlackjack) {
+          result = "blackjack";
+          profit = Math.round(hand.bet * this.config.blackjackPayout);
+        } else if (playerBlackjack && dealerBlackjack) {
+          result = "push";
+          profit = 0;
+        } else if (dealerBust) {
+          result = "win";
+          profit = hand.bet;
+        } else if (value.total > dealer.total) {
+          result = "win";
+          profit = hand.bet;
+        } else if (value.total === dealer.total) {
+          result = "push";
+          profit = 0;
+        } else {
+          result = "lose";
+          profit = -hand.bet;
+        }
+
+        hand.result = result;
+        hand.payout = profit;
+        // Chaque mise a été débitée : on la rend avec son gain ou on la perd.
+        p.chips += hand.bet + profit;
       }
+      this.commitHand(p, hands[0]!);
 
-      p.result = result;
-      p.payout = profit;
-      // La mise a été débitée au départ : on la rend + le gain (ou on la perd).
-      p.chips += p.bet + profit;
-
-      // Paris annexes : la « Paire » se juge sur les deux premières cartes
-      // (même si le joueur dépasse ensuite), le « Bust croupier » sur le
-      // total final du croupier.
+      // Paris annexes : ils sont réglés une seule fois, sur les deux cartes
+      // initiales, même après un split ou si une main dépasse ensuite.
       let sideProfit = 0;
-      const [first, second] = p.cards;
+      const initialCards = p.initialCards ?? hands[0]!.cards;
+      const [first, second] = initialCards;
       if (p.sideBets.pair > 0 && first && second) {
         const tier = pairTier(first, second);
         if (tier) {
@@ -368,6 +535,21 @@ export class BlackjackEngine {
       p.sidePayout = sideProfit;
       // Mises annexes débitées au départ : on les rend + le gain (ou on les perd).
       p.chips += p.sideBets.pair + p.sideBets.dealerBust + sideProfit;
+    }
+
+    // Après les règlements, result correspond à M1 même après un split.
+    // Un double ne change jamais la mise d'un autre joueur.
+    for (const p of this.players) {
+      const stake = p.follow;
+      if (!stake) continue;
+      const result = this.players.find(owner => owner.id === stake.target)?.result;
+      switch (result) {
+        case "blackjack": stake.payout = Math.round(stake.amount * this.config.blackjackPayout); break;
+        case "win": stake.payout = stake.amount; break;
+        case "push": stake.payout = 0; break;
+        default: stake.payout = -stake.amount;
+      }
+      p.chips += stake.amount + stake.payout;
     }
   }
 }
