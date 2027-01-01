@@ -57,6 +57,7 @@ export interface ClientPlayer {
 
 /** Instantané d'état sérialisé côté client. */
 export interface ClientState {
+  minBet?: number;
   phase: RoomPhase;
   round: number;
   activePlayerId: string;

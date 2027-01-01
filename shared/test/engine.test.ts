@@ -292,16 +292,33 @@ describe("BlackjackEngine - mises et sabot", () => {
   });
 
   it("remélange le sabot quand il reste moins de 25 % des cartes", () => {
-    const smallShoe = buildShoe(1).slice(0, 50); // 50 cartes < 78 (25 % de 312)
+    const smallShoe = buildShoe(1).slice(0, 50); // 50 cartes < 104 (25 % de 416)
     const engine = new BlackjackEngine(
-      DEFAULT_CONFIG, // seuil 0.25 -> 78 cartes
+      DEFAULT_CONFIG, // seuil 0.25 -> 104 cartes
       [{ id: "p1", name: "p1", chips: 1000 }],
       seededRng(7),
       { shoe: smallShoe },
     );
     engine.startRound(new Map([["p1", 100]]));
-    // Sabot reconstruit (312) puis 4 cartes distribuées.
-    expect(engine.shoe.length).toBe(308);
+    // Sabot reconstruit (416) puis 4 cartes distribuées.
+    expect(engine.shoe.length).toBe(412);
+  });
+
+  it("distribue aux sept joueurs et au croupier puis conserve le sabot",()=>{
+    const players=Array.from({length:7},(_,i)=>({id:String(i),name:String(i),chips:1000}));
+    expect(()=>new BlackjackEngine(DEFAULT_CONFIG,[...players,{id:"8",name:"8",chips:1000}],seededRng(7))).toThrow("Table complète");
+    const engine=new BlackjackEngine(DEFAULT_CONFIG,players,seededRng(7));
+    const bets=new Map(players.map(p=>[p.id,10]));
+    engine.startRound(bets);
+    expect(engine.players.every(p=>p.cards.length===2)).toBe(true);
+    expect(engine.dealerCards).toHaveLength(2);
+    expect(engine.shoe).toHaveLength(400);
+    while(engine.phase==="playing")engine.stand(engine.activePlayerId!);
+    while(engine.phase==="dealer")engine.dealerStep();
+    const left=engine.shoe.length;
+    const next=new BlackjackEngine(DEFAULT_CONFIG,players,seededRng(1),{shoe:engine.shoe});
+    next.startRound(bets);
+    expect(next.shoe).toHaveLength(left-16);
   });
 
   it("ne remélange pas au-dessus du seuil", () => {

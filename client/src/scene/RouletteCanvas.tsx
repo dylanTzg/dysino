@@ -1,10 +1,11 @@
+import { tr } from "../i18n";
 import { reactionFor } from "./Character";
 import { WinBurst } from "./Particles";
 import { memo, useMemo, useEffect } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
-import { spinMs, type RouletteSnapshot } from "@blackjack/shared";
+import { spinMs, VIP_ROULETTE_MIN, type RouletteSnapshot } from "@blackjack/shared";
 import Ambiance from "./Ambiance";
 import { CasinoFloor } from "./Table";
 import Dealer from "./Dealer";
@@ -21,6 +22,7 @@ interface Props {
   table: RouletteSnapshot;
   selfId: string;
   onPlace?: (id: string) => void;
+  onSceneLost?: () => void;
 }
 const wheelX = -2.79;
 const seats: [number, number][] = [
@@ -48,16 +50,16 @@ function Camera({ table, reduced }: { table: RouletteSnapshot; reduced: boolean 
     const sweep = Math.sin(focus * Math.PI);
     const tension = spin && !reduced ? THREE.MathUtils.smoothstep(spinMs-left, spinMs-2600, spinMs)
       : table.phase === "settlement" && !reduced ? THREE.MathUtils.smoothstep(left, 5050, 5980) : 0;
-    const x = wheelX * focus;
+    const x = wheelX * focus * 0.8;
     const span = THREE.MathUtils.lerp(
       Math.max(8.15, 13.7 / aspect),
-      Math.max(4.74, 4.52 / aspect) * (1 - tension * .065),
+      Math.max(6.6, 8.5 / aspect) * (1 - tension * .065),
       focus,
     );
     const dist = span / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
-    const pitch = THREE.MathUtils.lerp(0.702, 1.365, focus);
+    const pitch = THREE.MathUtils.lerp(0.702, 1.035, focus);
     const y = 1.28 + focus * 0.09;
-    const z = -0.4 * (1 - focus);
+    const z = THREE.MathUtils.lerp(-0.4, -0.65, focus);
     cam.position.set(x + sweep * dist * .085, y + dist * Math.sin(pitch), z + dist * Math.cos(pitch));
     cam.lookAt(x, y, z);
     cam.rotateZ(.09*sweep - .045*tension);
@@ -77,7 +79,8 @@ function SeatTag({ text, x, z, color }: { text: string; x: number; z: number; co
     ctx.strokeStyle = "#e9c384";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(2, 2, width - 4, 74, 37);
+    if(typeof ctx.roundRect==="function")ctx.roundRect(2, 2, width - 4, 74, 37);
+    else ctx.rect(2, 2, width - 4, 74);
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
@@ -100,16 +103,16 @@ function SeatTag({ text, x, z, color }: { text: string; x: number; z: number; co
   );
 }
 
-function Furniture() {
+function Furniture({vip}:{vip:boolean}) {
   return (
     <>
       <CasinoFloor />
-      <Ambiance title="THE DYSINO" />
+      <Ambiance title={vip?"ROULETTE VIP":"THE DYSINO"} />
       <RoundedBox args={[9.87, 0.84, 4.52]} radius={0.3} position-y={0.45}>
-        <Surface type="walnut" color="#713227"/>
+        <Surface type="walnut" color={vip?"#30213d":"#713227"}/>
       </RoundedBox>
       <RoundedBox args={[10.2, 0.36, 4.87]} radius={0.17} position-y={0.9} castShadow>
-        <Surface type="hide" color="#421c27"/>
+        <Surface type="hide" color={vip?"#4a2d68":"#421c27"}/>
       </RoundedBox>
       <RoundedBox args={[10.21, 0.055, 4.88]} radius={0.025} position-y={0.89}>
         <Surface type="brass" color="#ffd178"/>
@@ -118,11 +121,14 @@ function Furniture() {
         <meshStandardMaterial color="#d3a255" />
       </RoundedBox>
       <RoundedBox args={[9.83, 0.08, 4.45]} radius={0.038} position-y={1.06} receiveShadow>
-        <Surface type="velvet" color="#07614c"/>
+        <Surface type="velvet" color={vip?"#52326d":"#07614c"}/>
       </RoundedBox>
       <RoundedBox args={[9.91, 0.067, 4.56]} radius={0.03} position-y={0.36}>
         <meshStandardMaterial color="#bc8035" metalness={0.3} />
       </RoundedBox>
+      {vip&&[.25,.48,.66].map(height=><RoundedBox key={height} args={[9.92,.045,4.57]} radius={.018} position-y={height}>
+        <Surface type="brass" color="#ffcc72"/>
+      </RoundedBox>)}
       <group position={[-0.16, 1.14, -1.89]} scale={0.83}>
         <RoundedBox args={[1.96, 0.122, 0.45]} radius={0.045}>
           <meshStandardMaterial color="#271626" />
@@ -160,11 +166,18 @@ function Furniture() {
 }
 const RoomDecor = memo(Furniture);
 
-function Scene({ table, selfId, onPlace }: Props) {
+function Scene({ table, selfId, onPlace, onSceneLost }: Props) {
   const small = useThree((state) => state.size.width < 780);
+  const canvas = useThree((state) => state.gl.domElement);
+  useEffect(()=>{
+    if(!onSceneLost)return;
+    canvas.addEventListener("webglcontextlost",onSceneLost);
+    return ()=>canvas.removeEventListener("webglcontextlost",onSceneLost);
+  },[canvas,onSceneLost]);
   const reduced = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
   const spinning = table.phase === "spinning";
   const paid = table.phase === "settlement";
+  const vip = table.minBet === VIP_ROULETTE_MIN;
   const { history } = table;
   return (
     <>
@@ -185,17 +198,18 @@ function Scene({ table, selfId, onPlace }: Props) {
       />
       <pointLight position={[-4, 4, -4]} color="#ff8f7a" intensity={20} />
       <pointLight position={[5, 4, -6]} color="#6fcaff" intensity={30} />
-      <RoomDecor />
+      <RoomDecor vip={vip}/>
       <group position={[wheelX, 1.105, 0]}>
         <RouletteWheel
           result={table.result}
           previous={history.at(paid ? -2 : -1) ?? -1}
           spinEnd={spinning ? table.phaseEndsAt : 0}
           reduced={reduced}
+          vip={vip}
         />
       </group>
       <RouletteFelt table={table} selfId={selfId} onPlace={onPlace} />
-      <group position={[-1.28, 0, 2.0]}>
+      <group position={[1.92, 0, -2.72]}>
         <Dealer
           reaction={
             paid
@@ -212,7 +226,10 @@ function Scene({ table, selfId, onPlace }: Props) {
       </group>
       {Object.entries(table.players).map(([id, p]) => {
         const i = p.seat;
-        const [x, z] = seats[i];
+        const extra=i-seats.length;
+        const angle=(extra%14)*Math.PI*2/14;
+        const radius=Math.floor(extra/14)*1.5;
+        const [x,z]=seats[i]??[Math.sin(angle)*(7+radius),Math.cos(angle)*(4.7+radius)];
         return (
           <group key={id}>
             <PlayerAvatar playerId={id} outfit={p.skin} extra={p.extra}
@@ -229,7 +246,7 @@ function Scene({ table, selfId, onPlace }: Props) {
               placement={{ position: [x, 0, z], rotationY: Math.atan2(-x, -z) }}
               isActive={paid ? p.payout > 0 : p.wagers.length > 0}
               connected={p.connected}
-              name={id === selfId ? p.name + " (vous)" : p.name}
+              name={id === selfId ? p.name + tr(" (vous)") : p.name}
               showName={false}
             />
             {paid && p.payout > 0 && !reduced && (
@@ -237,10 +254,10 @@ function Scene({ table, selfId, onPlace }: Props) {
             )}
             {!small && !spinning && !paid && i !== 4 && (
               <SeatTag
-                text={id === selfId ? p.name + " (vous)" : p.name}
+                text={id === selfId ? p.name + tr(" (vous)") : p.name}
                 x={x}
                 z={z}
-                color={AVATAR_SHIRT_COLORS[i]}
+                color={AVATAR_SHIRT_COLORS[i%AVATAR_SHIRT_COLORS.length]}
               />
             )}
           </group>

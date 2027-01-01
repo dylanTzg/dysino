@@ -1,24 +1,7 @@
-﻿import { Client } from "@colyseus/sdk";
-import { randomBytes } from "node:crypto";
-
+// Le lanceur ne doit ni inscrire de faux joueurs ni créer de table privée.
 const base = new URL(process.argv[2]);
-base.protocol = base.protocol === "https:" ? "wss:" : "ws:";
-const timeout = setTimeout(() => {
-  console.error("La connexion multijoueur n’a pas répondu.");
-  process.exit(1);
-}, 18000);
-const guest = () => ({ name: "Test", wallet: randomBytes(32).toString("hex") });
-try {
-  const host = await new Client(base.origin).create("blackjack", guest());
-  try {
-    const peer = await new Client(base.origin).joinById(host.roomId, guest());
-    await peer.leave();
-  } finally {
-    await host.leave();
-  }
-} catch (error) {
-  console.error("Échec du test multijoueur", error.message);
-  process.exitCode = 1;
-} finally {
-  clearTimeout(timeout);
-}
+const response = await fetch(new URL("/api/session",base),{
+  method:"POST", headers:{"Content-Type":"application/json","X-Dysino":"1",Origin:base.origin},
+  body:"{}", signal:AbortSignal.timeout(18000)
+});
+if(!response.ok || (await response.json()).name!==null)throw Error("Service de connexion indisponible");

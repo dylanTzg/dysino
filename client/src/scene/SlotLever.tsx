@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useRef, useState, useEffect, type PointerEvent } from "react";
 import type { Group } from "three";
@@ -125,7 +126,7 @@ export default function SlotLever({ rolling, disabled, stake, launch }: Props) {
       <button
         type="button"
         className="lever-grip"
-        aria-label={"Abaisser le levier pour miser " + stake + " jetons"}
+        aria-label={tr("Abaisser le levier pour miser ") + stake + tr(" jetons")}
         disabled={disabled}
         onPointerDown={(e) => {
           if (!e.isPrimary || e.button !== 0 || drag.current || disabled) return;

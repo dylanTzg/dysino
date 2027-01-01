@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { formatChips } from "../formatChips";
 import SlotLever from "./SlotLever";
 import "./slots.css";
@@ -74,15 +75,15 @@ export function Slots({ room, chips, close }: { room: Room; chips: number; close
   }, [close, rolling]);
   const net = spin ? spin.paid - spin.stake : 0;
   const message = rolling
-    ? "Le poulet retient son souffle…"
+    ? tr("Le poulet retient son souffle…")
     : error ||
       (!spin
-        ? "Tire la poignée rouge vers le bas ↓"
+        ? tr("Tire la poignée rouge vers le bas ↓")
         : net > 0
-          ? "Cocorico ! +" + formatChips(net) + " jetons"
+          ? tr("Cocorico ! +") + formatChips(net) + tr(" jetons")
           : net === 0
-            ? "Deux identiques · mise rendue"
-            : "Plumé ! −" + spin.stake + " jetons");
+            ? tr("Deux identiques · mise rendue")
+            : tr("Plumé ! −") + spin.stake + tr(" jetons"));
   return (
     <div className="hall-scrim">
       <section className="slot-box" role="dialog" aria-label="Jackpot">
@@ -95,11 +96,9 @@ export function Slots({ room, chips, close }: { room: Room; chips: number; close
             ))}
           </div>
         )}
-        <button className="slot-close" disabled={!!rolling} onClick={close}>
-          Fermer ×
-        </button>
+        <button className="slot-close" disabled={!!rolling} onClick={close}> {tr("Fermer ×")} </button>
         <small>THE DYSINO · 777</small>
-        <h2>Coq en cash</h2>
+        <h2>{tr("Coq en cash")}</h2>
         <div className="slot-bird" data-win={!rolling && net > 0}>
           {rolling ? "🐣" : net > 0 ? "🏆🐔🏆" : net < 0 ? "🪶🐔" : "🐔"}
         </div>
@@ -124,10 +123,7 @@ export function Slots({ room, chips, close }: { room: Room; chips: number; close
             </span>
           ))}
         </div>
-        <small>
-          3 identiques · multiplicateur affiché, mise incluse
-          <br />2 identiques · mise rendue · sinon perte de la mise
-        </small>
+        <small> {tr("3 identiques · multiplicateur affiché, mise incluse")} <br />{tr("2 identiques · mise rendue · sinon perte de la mise")} </small>
         <div className="slot-stakes">
           {slotStakes.map((n) => (
             <button key={n} aria-pressed={stake === n} disabled={!!rolling} onClick={() => bet(n)}>
@@ -137,12 +133,12 @@ export function Slots({ room, chips, close }: { room: Room; chips: number; close
         </div>
         <button className="arc-gold" disabled={disabled} onClick={launch}>
           {rolling
-            ? "Ça tourne…"
+            ? tr("Ça tourne…")
             : chips < stake
-              ? "Solde insuffisant"
-              : "Lancer · " + stake + " jetons"}
+              ? tr("Solde insuffisant")
+              : tr("Lancer · ") + stake + tr(" jetons")}
         </button>
-        <p>{!rolling && "Solde · " + formatChips(chips) + " jetons fictifs"}</p>
+        <p>{!rolling && tr("Solde · ") + formatChips(chips) + tr(" jetons fictifs")}</p>
       </section>
     </div>
   );

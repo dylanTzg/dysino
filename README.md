@@ -1,7 +1,6 @@
 ﻿# The Dysino — multijoueur navigateur
 
-Blackjack 3D et roulette européenne jouables dans le navigateur entre amis : un joueur crée une
-table, partage un code, les autres rejoignent sans rien installer.
+Le casino partagé accueille tous les comptes dans un seul salon. Après inscription, connectez-vous avec votre pseudo et votre mot de passe. Au blackjack et à la roulette, choisissez une des deux tables, puis « Jouer » ou « Regarder ». Les spectateurs ne prennent pas de place. Les deux échiquiers accueillent deux joueurs chacun.
 **Jetons fictifs uniquement — aucun paiement, aucun argent réel.**
 
 ## Stack
@@ -10,10 +9,10 @@ table, partage un code, les autres rejoignent sans rien installer.
 |---|---|
 | Langage | TypeScript strict partout |
 | Client | Vite, React 19, React Three Fiber, drei, Tailwind CSS 4, GSAP |
-| Serveur | Node.js, Colyseus 0.18 (`@colyseus/sdk` / `@colyseus/react` côté client) |
+| Serveur | Node.js, Colyseus 0.18 (```colyseus/sdk` / ```colyseus/react` côté client) |
 | Tests | Vitest |
 | Modèles 3D | Générés procéduralement (canvas/three) — remplaçables par des `.glb` Blender |
-| Déploiement | Vercel/Netlify (client), Railway/Fly.io (serveur) |
+| Persistance | PostgreSQL embarqué (PGlite) et portefeuilles sur disque |
 
 ## Structure du monorepo (pnpm)
 
@@ -30,18 +29,18 @@ the-dysino/
 npm install -g pnpm
 pnpm install
 pnpm dev          # lance client (http://localhost:5173) et serveur (ws://localhost:2567)
+pnpm test:casino  # neuf comptes sur un serveur temporaire et test de redémarrage
 pnpm test         # tests Vitest (shared + server)
 pnpm typecheck    # vérification TypeScript de tous les paquets
 ```
 
-Le client attend `VITE_COLYSEUS_URL` (voir `client/.env.example`, défaut
-`ws://localhost:2567`).
+En développement, Vite relaie /api au serveur local. En production, lancez pnpm build puis pnpm --filter @blackjack/server start. Utilisez un seul processus, une origine HTTPS commune pour le site, les comptes et les WebSockets, et un disque persistant.
 
 ## Inviter des amis depuis chez eux
 
-Sous Windows x64, double-cliquez sur **Jouer entre amis - Cloudflare.cmd** ou lancez `pnpm amis:cloudflare` : le tunnel [Cloudflare](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) est gratuit, sans compte et **sans limite de durée** (le PC doit rester allumé pendant les parties). Au premier lancement, le script installe `cloudflared` dans `%LOCALAPPDATA%\TheDysino\cloudflare`.
+Sous Windows x64, ouvre le dossier [deploy/windows](deploy/windows). Double-clique sur **Jouer entre amis - Freebox direct.cmd** pour utiliser la redirection de port Freebox, ou sur **Jouer entre amis.cmd** (`pnpm amis`) pour utiliser le tunnel HTTPS Pinggy. Pinggy fonctionne sans redirection de port et son offre gratuite dure jusqu’à une heure par session.
 
-Variantes : **Jouer entre amis.cmd** (`pnpm amis`) utilise [Pinggy](https://pinggy.io/help/), gratuit mais limité à une heure par session, avec installation d'un environnement Node 24 isolé dans `%LOCALAPPDATA%\TheDysino\pinggy` ; **Jouer entre amis - secours.cmd** utilise localhost.run. Dans tous les cas, le script compile le jeu, démarre ou réutilise le serveur du port 2567, vérifie l'adresse publique et la connexion de deux joueurs à une table temporaire avant d'ouvrir le navigateur. Laissez VITE_COLYSEUS_URL vide.
+Les autres tunnels restent accessibles depuis le terminal avec `pnpm amis:cloudflare` ou `pnpm build` suivi de `node deploy/windows/amis.mjs --localhost-run`. Laisse `VITE_COLYSEUS_URL` vide pour que le client utilise l’adresse publique affichée par le lanceur.
 
 > **Incident connu (décembre 2026)** : les tunnels rapides Cloudflare
 > (trycloudflare.com) subissent une panne mondiale côté Cloudflare depuis le
@@ -51,41 +50,79 @@ Variantes : **Jouer entre amis.cmd** (`pnpm amis`) utilise [Pinggy](https://ping
 > (attribution d'URL en plusieurs minutes, bande passante bridée) : en cas de
 > souci, Pinggy reste l'option la plus fiable.
 
-Ouvrez l’adresse HTTPS affichée, créez une table et cliquez sur **Copier le lien**. Toute personne disposant de cette invitation peut rejoindre votre table. Gardez le PC allumé et la fenêtre ouverte. Ctrl+C ferme le tunnel. Si le serveur tournait déjà, il reste actif localement.
+Ouvrez l’adresse HTTPS affichée et partagez-la avec vos amis. Le bouton « Copier le lien » donne accès au casino. Le serveur doit rester allumé. Si le lien du tunnel change, reconnectez-vous avec vos identifiants.
 
-Le lien change à chaque démarrage du tunnel. Le navigateur associe le portefeuille à l’adresse du site, donc une nouvelle adresse crée un nouveau profil invité. Pour jouer sur le même réseau sans tunnel, utilisez le port 2567 de l’adresse locale du PC après compilation.
+### Héberger depuis un PC connecté à une Freebox Pop
+
+#### Accès direct si le port public 443 est disponible
+
+**Jouer entre amis - Freebox direct.cmd** (ou `pnpm amis:freebox:direct`) lance le mode avec redirection de port. Caddy obtient et renouvelle le certificat Let’s Encrypt pour l’IPv4 publique. Les comptes et soldes sont partagés entre les lanceurs.
+
+Réglage à faire une seule fois depuis la maison
+
+Lance **Configurer Freebox.cmd** et accepte la demande administrateur de Windows. Le raccourci autorise le port TCP 8443 puis ouvre Freebox OS.
+
+1. Dans [Freebox OS](http://mafreebox.freebox.fr), ouvre **Paramètres de la Freebox → Mode avancé → DHCP** et réserve un bail au PC. Utilise son adresse IPv4 locale (par exemple `192.168.1.85`).
+2. Dans **Gestion des ports**, ajoute une redirection **TCP** du port externe **443** vers le port **8443** de ce PC, pour toutes les IP sources. Si le port 443 est hors de la plage de ton IPv4, demande une [IPv4 fixe full-stack](https://assistance.free.fr/articles/1758). Si le 443 est déjà utilisé par l’accès distant Freebox OS, change le port de cet accès avant de créer la redirection.
+3. Si Caddy est absent, installe Caddy 2.10.1 ou supérieur dans le PATH, par exemple avec `scoop install caddy`.
+
+Lance ensuite **Jouer entre amis - Freebox direct.cmd** et laisse la fenêtre ouverte. Le lanceur affiche l’adresse à partager. La première émission du certificat peut prendre un moment. Si la vérification depuis la maison échoue, essaie le lien sur un téléphone en 4G/5G. En cas de VPN ou d’échec de détection de l’adresse, utilise l’IPv4 de ton [Espace Abonné Freebox](https://assistance.free.fr/articles/1757) dans `DYSINO_FREEBOX_IP`. Le serveur du jeu reste sur le port 2567, et seule la redirection HTTPS vers Caddy est nécessaire.
+
+### Sécurité en mode Freebox direct
+
+Après une mise à jour, attends la fin des parties, arrête l'ancien lanceur avec Ctrl+C ou **Arreter Freebox direct.cmd** et relance **Jouer entre amis - Freebox direct.cmd**. Le jeu écoute sur `127.0.0.1:2567`. Caddy reçoit les connexions HTTPS sur le port TCP 8443. Garde uniquement la redirection de jeu TCP 443 vers 8443. Ne redirige pas le port 2567 et ne place pas le PC en DMZ.
+
+Les inscriptions restent ouvertes. Les tentatives de connexion sont limitées par adresse et par pseudo pour cette adresse. Les connexions WebSocket et les messages en jeu sont aussi limités. La clé propriétaire s'utilise uniquement depuis le PC serveur via l'adresse locale indiquée plus bas. Les modérateurs se connectent normalement au jeu.
+
+Le lien direct expose l'adresse publique de la Freebox. Ces protections ne peuvent pas empêcher une saturation de la ligne Internet. Arrête le lanceur quand la partie est terminée.
+
+## Comptes et sauvegarde
+
+Le mot de passe doit comporter 10 à 128 caractères. Le serveur utilise scrypt avec un sel aléatoire. « Rester connecté » conserve la session pendant 30 jours. Une nouvelle connexion remplace la précédente. Déconnectez-vous depuis le menu Salon. Pour récupérer un ancien profil invité, inscrivez-vous depuis son navigateur et son adresse d’origine avec l’option de reprise cochée. Un portefeuille ne peut être rattaché qu’une fois.
+
+Le répertoire server/.wallets/ contient les soldes, l’inventaire et les compteurs de manches de blackjack et de roulette. Son sous-répertoire accounts contient les comptes PostgreSQL. Arrêtez le serveur avant de sauvegarder ou restaurer le répertoire entier. Les manches en cours restent en mémoire. Les statistiques comptent le résultat net de chaque manche misée, y compris les mises suivies et annexes.
+
+### Administration
+
+Créez d’abord votre compte normalement. Définissez DYSINO_ADMIN_KEY sur le serveur avec un secret aléatoire d’au moins 32 caractères. Depuis la machine du serveur, avec cette même variable dans le terminal, accordez le rôle à un compte existant en remplaçant PSEUDO par son nom.
+
+```powershell
+$headers = @{ Authorization = "Bearer $env:DYSINO_ADMIN_KEY"; "X-Dysino" = "1" }
+$body = @{ name = "PSEUDO"; operation = "promote" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:2567/api/admin -ContentType application/json -Headers $headers -Body $body
+```
+
+Rechargez le casino et ouvrez Salon puis Administration pour consulter les statistiques, créditer un joueur hors table ou gérer les bannissements. Utilisez demote pour retirer le rôle. La clé peut être retirée après attribution du rôle. Aucun compte n’est administrateur par défaut.
 
 ## Jetons et parties
 
-Le portefeuille invité est partagé par les deux jeux sur un même navigateur et une seule table à la fois. Il démarre à 1 000 jetons. Sous ce seuil, il récupère 10 jetons par minute, même hors ligne, sans dépasser 1 000 par recharge. Les gains au-dessus de 1 000 restent acquis. Au blackjack, quitter volontairement une manche engagée abandonne les mises. À la roulette, un tirage lancé est toujours réglé.
-
-La clé d’invité reste dans le stockage local du navigateur. Les soldes sont conservés dans `server/.wallets/` sur le serveur. Pour un déploiement, montez ce répertoire sur un volume persistant et utilisez un seul processus de jeu. Effacer les données du navigateur crée un nouveau profil. Il n’y a pas de compte personnel ni de récupération multiappareil.
+Le portefeuille du compte est commun aux jeux. Un joueur peut miser à une seule table à la fois. Il démarre à 1 000 jetons. Sous ce seuil, il récupère 10 jetons par minute, même hors ligne, sans dépasser 1 000 par recharge. Les gains au-dessus de 1 000 restent acquis. Au blackjack, quitter volontairement une manche engagée abandonne les mises. À la roulette, un tirage lancé est toujours réglé.
 
 ## Roulette européenne
 
 Dans la salle 3D, choisissez un jeton et cliquez sur le tapis. La grille agrandie permet aussi de miser au clavier ou sur mobile. Le bouton « ? » donne accès aux règles et à la vue 2D. Le serveur attribue les places et détermine le résultat. La caméra suit la bille pendant le tirage, sauf si le système demande de réduire les animations.
 
-La table privée accueille jusqu’à cinq joueurs. Le serveur clôt les mises après 20 secondes, tire un numéro de 0 à 36 puis règle les mises après six secondes de rotation. Chaque joueur peut engager tout son solde par tour. Les numéros pleins paient 35 contre 1, les douzaines et colonnes 2 contre 1, les chances simples 1 contre 1. Seul un plein sur zéro gagne quand le zéro sort.
+La roulette accepte les mises entières dès 1 jeton sans plafond fixe et sans limite de places configurée. Le serveur clôt les mises après 24 secondes, tire un numéro de 0 à 36 puis règle les mises après six secondes de rotation. Chaque joueur peut engager tout son solde par tour. Les numéros pleins paient 35 contre 1, les douzaines et colonnes 2 contre 1, les chances simples 1 contre 1. Seul un plein sur zéro gagne quand le zéro sort.
 
 ## Blackjack (règles modifiables dans `shared/src/config.ts`)
 
-- 1 à 5 joueurs contre le croupier (serveur), sabot de 6 jeux remélangé sous 25 % restant.
+- 1 à 7 joueurs contre le croupier, sabot de 8 jeux (416 cartes) remélangé sous 25 % restant.
 - As = 1 ou 11, figures = 10. Le croupier tire jusqu'à 16 et **reste sur tout 17,
   y compris 17 souple**.
-- Blackjack payé 3:2, victoire 1:1, égalité remboursée.
+- Blackjack payé 3:2 (arrondi au jeton le plus proche), victoire 1:1, égalité remboursée.
 - Actions : tirer, rester, doubler (sur les deux premières cartes).
 - Le croupier vérifie son blackjack avant les joueurs quand sa carte visible est
   un as ou vaut 10.
-- Hors v1 : séparation, assurance, abandon.
+- Une séparation de paire de même rang par joueur. Une seule carte sur chaque as séparé. Un 21 après séparation paie 1:1. Pas d’assurance ni d’abandon.
 - 1 000 jetons de départ, mise minimale de 5, sans plafond fixe autre que le solde.
 
 ### Déroulé d'une manche
 
-1. **Mises** : 20 s. Sans mise, le joueur passe la manche.
+1. **Mises** : 24 s. Sans mise, le joueur passe la manche.
 2. **Distribution** : 2 cartes par joueur, 2 au croupier dont une cachée.
-3. **Tours des joueurs** : 30 s par décision puis « rester » automatique.
+3. **Tours des joueurs** : 32 s par décision puis « rester » automatique.
 4. **Tour du croupier** : révélation de la carte cachée, tirage carte par carte.
-5. **Paiement**, affichage des résultats (6 s), retour aux mises.
+5. **Paiement**, affichage des résultats (10 s), retour aux mises.
 
 Un joueur qui arrive en cours de manche attend la suivante.
 
@@ -156,7 +193,7 @@ Cloudflare, tout-en-un derrière une seule URL — voir [DEPLOY.md](DEPLOY.md).
 ## Dépannage installation (pnpm 12)
 
 Les réglages nécessaires sont déjà commités dans `pnpm-workspace.yaml` :
-- `blockExoticSubdeps: false` — Colyseus tire `@colyseus/uwebsockets-transport`
+- `blockExoticSubdeps: false` — Colyseus tire ```colyseus/uwebsockets-transport`
   (optionnel) qui résout `uWebSockets.js` via git ;
 - `allowBuilds` — autorise les scripts de build d'`esbuild` (Vite/tsx) et
   `msgpackr-extract`.

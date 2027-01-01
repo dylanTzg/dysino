@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useThree } from "@react-three/fiber";
 import { avatarColor, handValue, type ClientPlayer } from "@blackjack/shared";
 import { formatChips } from "../formatChips";
@@ -9,6 +10,7 @@ import { handLayout, sharedBetLayout, TABLE_Y } from "./layout";
 
 
 interface Props {
+  vip: boolean;
   player: ClientPlayer;
   seatIndex: number;
   selfId: string;
@@ -16,13 +18,13 @@ interface Props {
   isActive: boolean;
 }
 
-function SharedBets({ player, followers, seatIndex, selfId }: Props) {
+function SharedBets({ player, followers, seatIndex, selfId, vip }: Props) {
   const hand = player.hands[0]!;
   const piles = [
     { owner: player, amount: hand.bet },
     ...followers.map(owner => ({ owner, amount: owner.follow!.amount })),
   ];
-  const layout = sharedBetLayout(seatIndex, player.hands.length > 1, piles.length);
+  const layout = sharedBetLayout(seatIndex, player.hands.length > 1, piles.length, hand.cards.length);
   // Même ordre de gauche à droite pour les repères et les piles.
   if (seatIndex === 0) piles.reverse();
   const compact = useThree(({size}) => size.width < 740 || size.height < 550);
@@ -44,23 +46,21 @@ function SharedBets({ player, followers, seatIndex, selfId }: Props) {
               <meshBasicMaterial color="#ffe69d" toneMapped={false} />
             </mesh>
           )}
-          <BetChips amount={amount} position={[0, .01, 0]} />
+          <BetChips vip={vip} amount={amount} position={[0, .01, 0]} />
         </group>
       ))}
-      {!hand.cards.length && (
-        <ProjectedLabel position={[layout.width / 2, .57, 0]} distanceFactor={10} layer={19}>
-          <div className="shared-stakes" data-compact={compact || piles.length > 2} data-crowded={compact && piles.length > 2}>
-            {piles.map(({ owner, amount }) => (
-              <span key={owner.id} data-self={owner.id === selfId} data-owner={owner.id === player.id}
-                title={owner.name + " · " + formatChips(amount) + " jetons"}>
-                <i style={{ backgroundColor: avatarColor(owner.seat) }} />
-                <b>{owner.id === selfId ? "Vous" : owner.name}</b>
-                <em>{amount ? formatChips(amount) : "…"}</em>
-              </span>
-            ))}
-          </div>
-        </ProjectedLabel>
-      )}
+      <ProjectedLabel position={[layout.width / 2, .57, 0]} distanceFactor={10} layer={19}>
+        <div className="shared-stakes" data-compact={!!hand.cards.length || compact || piles.length > 2} data-crowded={compact && piles.length > 2}>
+          {piles.map(({ owner, amount }) => (
+            <span key={owner.id} data-self={owner.id === selfId} data-owner={owner.id === player.id}
+              title={owner.name + " · " + formatChips(amount) + tr(" jetons")}>
+              <i style={{ backgroundColor: avatarColor(owner.seat) }} />
+              <b>{owner.id === selfId ? tr("Vous") : owner.name}</b>
+              <em>{amount ? formatChips(amount) : "…"}</em>
+            </span>
+          ))}
+        </div>
+      </ProjectedLabel>
     </group>
   );
 }
@@ -93,7 +93,7 @@ export default function PlayerSeat(props: Props) {
               : total === 21
                 ? "#ffdc7f"
                 : "#fff7e7";
-        const amount = paid ? (hand.payout > 0 ? "+" : "") + hand.payout : "◉ " + hand.bet;
+        const amount = paid ? (hand.payout > 0 ? "+" : "") + formatChips(hand.payout) : "◉ " + formatChips(hand.bet);
         const shared = index === 0 && followers.length > 0;
         const radius = isSelf ? 0.29 : 0.21;
         return (
@@ -105,7 +105,7 @@ export default function PlayerSeat(props: Props) {
                   <meshBasicMaterial color={active ? "#ffe17d" : "#bc9a58"} />
                 </mesh>
                 <group position={layout.bet} scale={isSelf ? 1 : 0.74}>
-                  <BetChips amount={hand.bet} position={[0, 0.01, 0]} />
+                  <BetChips vip={props.vip} amount={hand.bet} position={[0, 0.01, 0]} />
                 </group>
               </>
             )}
@@ -151,7 +151,7 @@ export default function PlayerSeat(props: Props) {
                     <b>{total}</b>
                     {soft && total < 21 && isSelf && <sup> A</sup>}
                   </div>
-                  {(split || (!isSelf && paid)) && (!compact || isSelf) && <small>{amount}</small>}
+                  {(!shared || paid) && (!compact || isSelf || !split) && <small>{amount}</small>}
                 </div>
               </ProjectedLabel>
             )}
@@ -160,7 +160,7 @@ export default function PlayerSeat(props: Props) {
       })}
       {isSelf && !split && winnings > 0 && (
         <group position={[1.56, TABLE_Y + 0.03, 2.03]}>
-          <BetChips amount={winnings} position={[0, 0, 0]} />
+          <BetChips vip={props.vip} amount={winnings} position={[0, 0, 0]} />
           <WinLabel amount={winnings} position={[0, 0.58, 0]} />
         </group>
       )}

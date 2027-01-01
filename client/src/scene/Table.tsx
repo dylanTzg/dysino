@@ -1,3 +1,4 @@
+import {hallBounds} from "@blackjack/shared";
 import {Surface} from "./Studio";
 import HallCarpet from "./HallCarpet";
 import { useMemo } from "react";
@@ -9,10 +10,10 @@ import { TABLE_Y } from "./layout";
  * dans la couleur ET la rugosité via onBeforeCompile. Donne un feutre
  * irrégulier qui accroche la lumière différemment selon les zones.
  */
-function useFeltMaterial(): THREE.MeshStandardMaterial {
+function useFeltMaterial(vip: boolean): THREE.MeshStandardMaterial {
   return useMemo(() => {
     const material = new THREE.MeshStandardMaterial({
-      color: "#055247",
+      color: vip?"#4d245c":"#055247",
       roughness: 0.95,
       metalness: 0.0,
     });
@@ -71,7 +72,7 @@ roughnessFactor = clamp(roughnessFactor - 0.15 * feltNoise + 0.08 * fiber, 0.45,
     };
     material.customProgramCacheKey = () => "blackjack-felt-v1";
     return material;
-  }, []);
+  }, [vip]);
 }
 
 /** Texture du tapis rond sous la table : feutre bordeaux, motif de
@@ -151,10 +152,11 @@ export function CasinoFloor({hall=false}:{hall?:boolean}) {
     const texture = new THREE.CanvasTexture(tile);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(28, 28);
+    const repeat=hall?hallBounds.radius*1.75:28;
+    texture.repeat.set(repeat,repeat);
     texture.anisotropy = 4;
     return texture;
-  }, []);
+  }, [hall]);
 
   const rug = useRugTexture();
 
@@ -162,7 +164,7 @@ export function CasinoFloor({hall=false}:{hall?:boolean}) {
     <group>
       {/* Sol : matériau standard métallique, les reflets viennent du HDRI. */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} receiveShadow>
-        <circleGeometry args={[16, 64]} />
+        <circleGeometry args={[hall?hallBounds.radius:16, 64]} />
         <meshStandardMaterial map={floor} envMapIntensity={.42} roughness={0.46} metalness={0.17} />
       </mesh>
 
@@ -175,15 +177,15 @@ export function CasinoFloor({hall=false}:{hall?:boolean}) {
   );
 }
 
-export default function Table({floor=true}:{floor?:boolean}) {
-  const felt = useFeltMaterial();
+export default function Table({floor=true,vip=false}:{floor?:boolean;vip?:boolean}) {
+  const felt = useFeltMaterial(vip);
   return (
     <group>
       {floor&&<CasinoFloor />}
       {/* Piètement */}
       <mesh position={[0, TABLE_Y / 2 - 0.06, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[4.1, 3.6, TABLE_Y - 0.12, 48]} />
-        <Surface type="walnut" color="#562e23"/>
+        <Surface type="walnut" color={vip?"#29172f":"#562e23"}/>
       </mesh>
 
       {/* Tapis (bruit procédural + rugosité variable) */}
@@ -194,16 +196,19 @@ export default function Table({floor=true}:{floor?:boolean}) {
       {/* Bourrelet rembourré */}
       <mesh position={[0, TABLE_Y + 0.02, 0]} rotation-x={Math.PI / 2} castShadow receiveShadow>
         <torusGeometry args={[4.32, 0.16, 16, 64]} />
-        <Surface type="hide" color="#512134"/>
+        <Surface type="hide" color={vip?"#34233e":"#512134"}/>
       </mesh>
 
       {/* Passepoil en laiton et coutures du rail en cuir */}
       {[4.22, 4.43].map((r) => (
         <mesh key={r} position={[0, TABLE_Y + 0.142, 0]} rotation-x={Math.PI / 2}>
-          <torusGeometry args={[r, 0.014, 8, 144]} />
+          <torusGeometry args={[r, vip ? 0.041 : 0.014, 8, 144]} />
           <Surface type="brass" color="#ffce76"/>
         </mesh>
       ))}
+      {vip&&[.25,.78].map(height=><mesh key={height} position-y={TABLE_Y*height} rotation-x={Math.PI/2}>
+        <torusGeometry args={[3.6+height*.55,.085,8,72]}/><Surface type="brass" color="#ffd780"/>
+      </mesh>)}
     </group>
   );
 }

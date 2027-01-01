@@ -1,5 +1,6 @@
+import { tr } from "../i18n";
 import {Studio,Shadow,Surface} from "./Studio";
-import { useRef, useState, useMemo, type PointerEvent } from "react";
+import { useEffect, useRef, useState, useMemo, type PointerEvent } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { items } from "@blackjack/shared";
 import * as T from "three";
@@ -14,11 +15,13 @@ function Model({
   seat,
   angle,
   hero,
+  skin, extra,
 }: {
   id: string;
   seat: number;
   angle: { current: number };
   hero: boolean;
+  skin?: string; extra?: string;
 }) {
   const base = useRef<T.Group>(null),
     arm = useRef<T.Group>(null),
@@ -54,8 +57,8 @@ function Model({
       ) : (
         <Character
           seat={seat}
-          outfit={item.type === "skin" ? id : ""}
-          extra={item.type === "extra" ? id : ""}
+          outfit={item.type === "skin" ? id : skin}
+          extra={item.type === "extra" ? id : extra}
           stride={stride}
           leanRef={arm}
           headRef={head}
@@ -122,9 +125,10 @@ function Orbit() {
     </group>
   );
 }
-export function Preview({ id, seat = 0, hero = false }: { id: string; seat?: number; hero?: boolean }) {
+export function Preview({ id, seat = 0, hero = false, skin, extra }: { skin?:string; extra?:string; id: string; seat?: number; hero?: boolean }) {
   const angle = useRef(-0.23),
     last = useRef(0);
+  useEffect(() => {angle.current = ["katana","chest","anchor"].includes(id)?2.84:-.23},[id]);
   function turn(e: PointerEvent<HTMLDivElement>) {
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       angle.current += (e.clientX - last.current) * 0.021;
@@ -142,15 +146,15 @@ export function Preview({ id, seat = 0, hero = false }: { id: string; seat?: num
     >
       <Canvas
         gl={{ alpha: true, antialias: true }}
-        camera={{ position: [0, 1.56, 4.87], fov: hero ? 35 : 32 }}
+        camera={{ position: [0, 1.56, 4.87], fov: 35 }}
         dpr={[1, 1.65]}
-        onCreated={(s) => s.camera.lookAt(0, 1.13, 0)}
+        onCreated={(s) => s.camera.lookAt(0, hero ? 1.13 : 1.22, 0)}
       >
         <Studio power={.48}/><hemisphereLight args={["#ffedd2", "#ac82bf", 1.02]} />
         <directionalLight position={[-3, 4, 4]} color="#fff4e3" intensity={2.25} />
         <pointLight position={[-1.42, 1.36, -0.6]} color="#65e5ff" intensity={6} />
         <pointLight position={[1.18, 1.58, -0.54]} color="#ff80ba" intensity={4} />
-        <Model id={id} seat={seat} angle={angle} hero={hero} />
+        <Model skin={skin} extra={extra} id={id} seat={seat} angle={angle} hero={hero} />
         {hero && <Orbit />}
       </Canvas>
     </div>
@@ -166,18 +170,18 @@ export default function Runway() {
       <Preview id={item.id} hero />
       <div className="runway-picker">
         <button
-          aria-label="Tenue précédente"
+          aria-label={tr("Tenue précédente")}
           onClick={() => show((index + outfits.length - 1) % outfits.length)}
         >
           ‹
         </button>
         <div>
           <small>
-            COLLECTION &nbsp; / &nbsp; 0{index + 1} — 0{outfits.length}
+            COLLECTION &nbsp; / &nbsp; {String(index+1).padStart(2,"0")} — {String(outfits.length).padStart(2,"0")}
           </small>
-          <strong>{item.name}</strong>
+          <strong>{tr(item.name)}</strong>
         </div>
-        <button aria-label="Tenue suivante" onClick={() => show((index + 1) % outfits.length)}>
+        <button aria-label={tr("Tenue suivante")} onClick={() => show((index + 1) % outfits.length)}>
           ›
         </button>
       </div>

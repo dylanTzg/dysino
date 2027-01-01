@@ -1,6 +1,7 @@
+import { tr } from "../i18n";
 import { formatChips } from "../formatChips";
 import { RouletteShowdown } from "./Showdown";
-import { invitation, shareLink } from "../net/client";
+import { invitation } from "../net/client";
 import { SoundButton, ReactionLine, useSuspenseSound } from "./Showtime";
 import { Refill } from "./Wallet";
 import {
@@ -15,6 +16,7 @@ import {
 } from "react";
 import {
   DEFAULT_CONFIG,
+  VIP_ROULETTE_MIN,
   outsideBets,
   pocketColor,
   totalStake,
@@ -23,13 +25,13 @@ import {
   type RouletteSnapshot,
   type Wager,
 } from "@blackjack/shared";
-import { chipValues } from "../chipValues";
+import { chipValues, vipChips } from "../chipValues";
 import { sfx } from "../net/sfx";
 import { Wheel } from "./Wheel";
 import { AVATAR_SHIRT_COLORS } from "../scene/layout";
 import "./roulette.css";
 
-const copyText = shareLink ? "Copier le lien" : "Copier le code";
+const copyText = "Copier le lien";
 
 const RouletteCanvas = lazy(() => import("../scene/RouletteCanvas"));
 
@@ -55,13 +57,16 @@ interface Props {
 }
 
 const labels: Record<string, string> = outsideBets;
-const chips = [...chipValues].reverse();
+const chips = [{value:1,color:"#346956"},...[...chipValues].reverse()];
 const colors = { green: "Vert", red: "Rouge", black: "Noir" };
 
 export default function Roulette({ table, selfId, code, leave, send }: Props) {
-  const [simple, setSimple] = useState(false);
+  const [sceneFailed, setSceneFailed] = useState(false);
+  const handleSceneLost = useCallback(()=>setSceneFailed(true),[]);
   const [expanded, setExpanded] = useState(false);
-  const [selected, setSelected] = useState(10);
+  const minBet = table.minBet ?? 1;
+  const vip = minBet === VIP_ROULETTE_MIN;
+  const [selected, setSelected] = useState(()=>Math.max(10,minBet));
   const [now, setNow] = useState(Date.now);
   const [copy, setCopy] = useState(copyText);
   const rules = useRef<HTMLDialogElement>(null);
@@ -113,25 +118,28 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
     send({ spot, amount });
     setAllInRound(null);
   }, [amount, send]);
-  if (!me) return <div role="status">Synchronisation de la roulette…</div>;
-  const canBet = open && amount >= 5 && amount <= available;
+  if (!me) return <div role="status">{tr("Synchronisation de la roulette…")}</div>;
+  const canBet = open && Number.isSafeInteger(amount) && amount >= minBet && amount <= available;
+  const availableChips = vip ? vipChips : chips;
   const hint = paid
     ? total
-      ? `Bilan du tour  ${me.payout > 0 ? "+" : ""}${formatChips(me.payout)} jetons`
-      : "Aucune mise ce tour"
+      ? `${tr("Bilan du tour")}  ${me.payout > 0 ? "+" : ""}${formatChips(me.payout)} ${tr("jetons")}`
+      : tr("Aucune mise ce tour")
     : spinning
-      ? "Rien ne va plus"
-      : me.chips < 5
-        ? "Solde insuffisant pour miser"
-        : available < 5
-          ? "Solde restant insuffisant"
+      ? tr("Rien ne va plus")
+      : me.chips < minBet
+        ? tr("Solde insuffisant pour miser")
+        : available < minBet
+          ? tr("Solde restant insuffisant")
           : allIn
-            ? "Tapis · Choisissez une case pour miser " + formatChips(available) + " jetons"
+            ? tr("Tapis · Choisissez une case pour miser ") + formatChips(available) + tr(" jetons")
+            : selected < minBet
+            ? `${tr("Mise minimale de")} ${minBet} ${tr("jetons par case")}`
             : available < selected
-            ? "Choisissez un jeton plus petit"
+            ? tr("Choisissez un jeton plus petit")
             : total
-              ? "Mise enregistrée · Vous pouvez encore miser"
-              : "Choisissez un jeton puis une case";
+              ? tr("Mise enregistrée · Vous pouvez encore miser")
+              : tr("Choisissez un jeton puis une case");
   function spot(id: string) {
     const value = Number(id);
     const color = Number.isInteger(value)
@@ -140,7 +148,7 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
         ? id
         : "outside";
     const stake = wagers.reduce((n, w) => n + (w.spot === id ? w.amount : 0), 0);
-    const name = labels[id] ?? id;
+    const name = tr(labels[id] ?? id);
     const wins = paid && multiplier(id, result) > 0;
     return (
       <button
@@ -148,7 +156,7 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
         className={`square ${color} ${wins ? "winner" : ""}`}
         data-spot={id}
         disabled={!canBet}
-        aria-label={`${name}, mise ${stake}`}
+        aria-label={`${name}${tr(", mise")} ${stake}`}
         title={name}
         onClick={() => place(id)}
       >
@@ -159,17 +167,18 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
   }
   return (
     <div
-      className={simple ? "roulette" : "roulette immersive"}
+      className={sceneFailed ? "roulette" : "roulette immersive"}
+      data-vip={vip}
       onContextMenu={event=>event.preventDefault()}
       data-phase={phase}
       data-expanded={expanded && phase === "betting"}
     >
       <RouletteShowdown table={table} self={selfId} left={remaining}/>
-      {!simple && (
+      {!sceneFailed && (
         <div className="roulette-scene">
-          <SceneFallback onError={() => setSimple(true)}>
-            <Suspense fallback={<div className="scene-loading">Installation de la table 3D…</div>}>
-              <RouletteCanvas table={table} selfId={selfId} onPlace={canBet ? place : undefined} />
+          <SceneFallback onError={handleSceneLost}>
+            <Suspense fallback={<div className="scene-loading">{tr("Installation de la table 3D…")}</div>}>
+              <RouletteCanvas table={table} selfId={selfId} onPlace={canBet ? place : undefined} onSceneLost={handleSceneLost} />
             </Suspense>
           </SceneFallback>
         </div>
@@ -179,12 +188,10 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
           className="room-key"
           onClick={async () => {
             try {
-              await navigator.clipboard.writeText(invitation(code));
-              setCopy(shareLink ? "Lien copié" : "Code copié");
+              await navigator.clipboard.writeText(invitation());
+              setCopy(tr("Lien copié"));
             } catch {
-              if (shareLink) return void window.prompt("Copie ce lien pour tes amis", invitation(code));
-              setCopy("Copie manuelle");
-              window.getSelection()?.selectAllChildren(document.getElementById("roulette-code")!);
+              return void window.prompt(tr("Copie ce lien pour tes amis"), invitation());
             }
             setTimeout(() => setCopy(copyText), 2000);
           }}
@@ -192,12 +199,12 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
           <span className="font-mono select-all" id="roulette-code">
             {code}
           </span>
-          <span>{copy}</span>
+          <span>{tr(copy)}</span>
         </button>
         <div className="phase-box" data-urgent={open && seconds <= 5}>
           <div className="phase-info">
-            <strong>{paid ? "Résultats" : spinning ? "Tirage" : "Mises ouvertes"}</strong>
-            <span>Tour {table.round}</span>
+            <strong>{paid ? tr("Résultats") : spinning ? tr("Tirage") : tr("Mises ouvertes")}</strong>
+            <span>{tr("Manche")} {table.round}</span>
           </div>
           <time role="timer">00:{String(seconds).padStart(2, "0")}</time>
           <div className="time-track">
@@ -206,72 +213,72 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
         </div>
         <div className="roulette-actions">
           <SoundButton />
-          <button aria-label="Règles" onClick={() => rules.current?.showModal()}>
+          <button aria-label={tr("Règles")} onClick={() => rules.current?.showModal()}>
             ?
           </button>
-          <button onClick={leave}>Quitter</button>
+          <button onClick={leave}>{tr("Quitter")}</button>
         </div>
       </header>
       <main>
         <section className="wheel-side">
           <div className="wheel-title">
             <div className="casino-tag">THE DYSINO</div>
-            <h1>Roulette</h1>
+            <h1>{vip?tr("Roulette VIP"):"Roulette"}</h1>
             <div className="result-number" aria-live="polite">
               {paid ? (
                 <>
-                  <b className={pocketColor(result)}>{result}</b> {colors[pocketColor(result)]}
+                  <b className={pocketColor(result)}>{result}</b> {tr(colors[pocketColor(result)])}
                 </>
               ) : spinning ? (
-                "La roue tourne…"
+                tr("La roue tourne…")
               ) : (
-                "Européenne · Zéro simple"
+                vip?`${minBet} ${tr("jetons minimum par case")}`:tr("Européenne · Zéro simple")
               )}
             </div>
           </div>
-          {simple && (
+          {sceneFailed && (<>
+            <p role="status">{tr("La scène 3D a été interrompue.")}</p>
+            <button onClick={()=>setSceneFailed(false)}>{tr("Relancer la 3D")}</button>
             <Wheel
               previous={history.at(paid ? -2 : -1)}
               result={result}
               spinEnd={spinning ? table.phaseEndsAt : 0}
             />
-          )}
-          <div className="past" aria-label="Derniers numéros">
+          </>)}
+          <div className="past" aria-label={tr("Derniers numéros")}>
             {history.length
               ? [...history].reverse().map((n, i) => (
                   <b key={i} className={pocketColor(n)}>
                     {n}
                   </b>
                 ))
-              : simple
-                ? "Les derniers tirages apparaîtront ici"
+              : sceneFailed
+                ? tr("Les derniers tirages apparaîtront ici")
                 : null}
           </div>
         </section>
         <section className="betting-table">
-          {!simple && phase === "betting" && (
+          {!sceneFailed && phase === "betting" && (
             <button
               className="expand-bets"
               aria-expanded={expanded}
               onClick={() => setExpanded(!expanded)}
             >
-              {expanded ? "Voir la scène" : "Agrandir le tapis"}
+              {expanded ? tr("Voir la scène") : tr("Agrandir le tapis")}
             </button>
           )}
           <div className="roulette-stats">
-            <span>
-              Votre mise<strong>{formatChips(total)}</strong>
+            <span> {tr("Votre mise")}<strong>{formatChips(total)}</strong>
             </span>
             <div className="round-hint">
               <p role="status">{hint}</p>
               {paid && total > 0 && <ReactionLine net={me.payout} round={table.round} />}
             </div>
-            <span>
-              Solde<strong>{formatChips(me.chips)}</strong>
+            <span> {tr("Solde")}<strong>{formatChips(me.chips)}</strong>
               <Refill at={me.refillAt} chips={me.chips} />
             </span>
           </div>
-          <div className="roulette-grid" role="group" aria-label="Tapis de roulette">
+          <div className="roulette-grid" role="group" aria-label={tr("Tapis de roulette")}>
             {spot("0")}
             {[3, 2, 1].map((row) => (
               <div key={row} className="number-row">
@@ -283,8 +290,8 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
             <div className="even-bets">{["low", "even", "red", "black", "odd", "high"].map(spot)}</div>
           </div>
           <div className="roulette-tools">
-            <div className="chip-row" role="group" aria-label="Valeur du jeton">
-              {chips.map(({ value, color }) => (
+            <div className="chip-row" role="group" aria-label={tr("Valeur du jeton")}>
+              {availableChips.map(({ value, color }) => (
                 <button
                   key={value}
                   className="token"
@@ -293,37 +300,36 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
                   disabled={!open || value > available}
                   onClick={() => { setAllInRound(null); setSelected(value); }}
                 >
-                  <span>{value}</span>
+                  <span className={value >= 1000 ? "four-digit" : undefined}>{value}</span>
                 </button>
               ))}
             </div>
             <div className="bet-shortcuts">
-              <button disabled={!open || available < 5} aria-pressed={allIn}
+              <input aria-label={tr("Mise libre")} type="number" min={minBet} step="1" inputMode="numeric"
+                value={allIn?available:selected||""} placeholder={tr("Mise")} disabled={!open} style={{minWidth:0,background:"#151426",border:"1px solid #d5ac6766",borderRadius:8,textAlign:"center",color:"#ffdc93"}}
+                onChange={e=>{setAllInRound(null);setSelected(Math.trunc(Number(e.target.value)))}}/>
+              <button disabled={!open || available < minBet} aria-pressed={allIn}
                 onClick={() => setAllInRound(allIn ? null : table.round)}>
-                {allIn ? "✓ Tapis" : "Tapis"}
+                {allIn ? tr("✓ Tapis") : tr("Tapis")}
               </button>
-              <button disabled={!total || !open} onClick={() => { setAllInRound(null); send("undo"); }}>
-                Annuler
-              </button>
-              <button disabled={!total || !open} onClick={() => { setAllInRound(null); send("clear"); }}>
-                Effacer
-              </button>
+              <button disabled={!total || !open} onClick={() => { setAllInRound(null); send("undo"); }}> {tr("Annuler")} </button>
+              <button disabled={!total || !open} onClick={() => { setAllInRound(null); send("clear"); }}> {tr("Effacer")} </button>
             </div>
           </div>
           <div className="roulette-players">
             {Object.entries(players).map(([id, p]) => (
               <div key={id} data-self={id === selfId}>
-                <i aria-hidden="true" style={{ backgroundColor: AVATAR_SHIRT_COLORS[p.seat] }} />
+                <i aria-hidden="true" style={{ backgroundColor: AVATAR_SHIRT_COLORS[p.seat%AVATAR_SHIRT_COLORS.length] }} />
                 <span>
                   {p.name}
-                  {id === selfId ? " (vous)" : ""}
+                  {id === selfId ? tr(" (vous)") : ""}
                 </span>
                 <b>
                   {!p.connected
-                    ? "Absent"
+                    ? tr("Absent")
                     : paid
                       ? `${p.payout > 0 ? "+" : ""}${formatChips(p.payout)}`
-                      : `${formatChips(totalStake(p.wagers))} misés`}
+                      : `${formatChips(totalStake(p.wagers))} ${tr("misés")}`}
                 </b>
               </div>
             ))}
@@ -331,33 +337,12 @@ export default function Roulette({ table, selfId, code, leave, send }: Props) {
         </section>
       </main>
       <dialog ref={rules}>
-        <h2>Roulette européenne</h2>
-        <p>
-          En 3D, cliquez sur le tapis ou ouvrez la grille agrandie. Les jetons sur le feutre indiquent
-          le total de la table par case. Un anneau doré signale vos paris. La grille affiche uniquement
-          vos mises.
-        </p>
-        <p>
-          Choisissez un jeton puis touchez une case pour miser. Chaque clic ajoute un jeton. Vous avez
-          20 secondes et pouvez miser jusqu’à la totalité de votre solde par tour.
-        </p>
-        <p>
-          Un numéro gagnant rapporte 35 fois la mise. Une douzaine ou une colonne (2:1) rapporte 2 fois
-          la mise. Rouge, noir, pair, impair et les deux moitiés rapportent 1 fois la mise. Vous
-          récupérez aussi la mise gagnante.
-        </p>
-        <p>
-          Le zéro est vert. Seule une mise directe sur le zéro gagne s’il sort. Les jetons sont fictifs.
-        </p>
-        <button
-          onClick={() => {
-            setSimple(!simple);
-            rules.current?.close();
-          }}
-        >
-          {simple ? "Voir la table 3D" : "Passer en vue 2D"}
-        </button>{" "}
-        <button onClick={() => rules.current?.close()}>Fermer</button>
+        <h2>{tr("Roulette européenne")}</h2>
+        <p> {tr("En 3D, cliquez sur le tapis ou ouvrez la grille agrandie. Les jetons sur le feutre indiquent le total de la table par case. Un anneau doré signale vos paris. La grille affiche uniquement vos mises.")} </p>
+        <p> {tr("Choisissez un jeton ou saisissez un montant, puis touchez une case. Vous avez")} {DEFAULT_CONFIG.bettingDurationMs/1000} {tr("secondes pour miser de")} {minBet} {minBet===1?tr("jeton"):tr("jetons")} {tr("jusqu’à la totalité de votre solde.")} </p>
+        <p> {tr("Un numéro gagnant rapporte 35 fois la mise. Une douzaine ou une colonne (2:1) rapporte 2 fois la mise. Rouge, noir, pair, impair et les deux moitiés rapportent 1 fois la mise. Vous récupérez aussi la mise gagnante.")} </p>
+        <p> {tr("Le zéro est vert. Seule une mise directe sur le zéro gagne s’il sort. Les jetons sont fictifs.")} </p>
+        <button onClick={() => rules.current?.close()}>{tr("Fermer")}</button>
       </dialog>
     </div>
   );

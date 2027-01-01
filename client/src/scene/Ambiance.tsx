@@ -1,3 +1,4 @@
+import {barStation,atmStation,shopStation} from "@blackjack/shared";
 import { useThree } from "@react-three/fiber";
 import CasinoLounge from "./CasinoLounge";
 import NightView from "./NightView";
@@ -84,7 +85,7 @@ export default function Ambiance({title = "BLACKJACK",hall=false,open=false}: {t
 
       {/* Néon BLACKJACK (insensible au brouillard, couleur HDR > 1 pour
           déclencher le bloom malgré son seuil élevé) */}
-      <mesh position={[portrait ? .8 : 0, 4.12, -9.9]} scale={portrait ? .75 : 1}>
+      <mesh position={[portrait ? .8 : 0, 4.12, open?shopStation.z-3.5:-9.9]} scale={portrait ? .75 : 1}>
         <planeGeometry args={[6.1, 1.52]} />
         <meshBasicMaterial
           map={neon}
@@ -96,7 +97,7 @@ export default function Ambiance({title = "BLACKJACK",hall=false,open=false}: {t
         />
       </mesh>
       {/* Lueur portée par le néon */}
-      <pointLight position={[0, 3.9, -9.2]} intensity={40} color="#ff4fd8" distance={12} decay={2} />
+      <pointLight position={[0, 3.9, open?shopStation.z-2.8:-9.2]} intensity={40} color="#ff4fd8" distance={12} decay={2} />
 
       {/* Guirlande d'ampoules (insensibles au brouillard) */}
       {!open && bulbs.map((bulb, i) => (
@@ -111,7 +112,7 @@ export default function Ambiance({title = "BLACKJACK",hall=false,open=false}: {t
       ))}
 
       {/* Comptoir de bar à droite */}
-      <group position={[6.4, 0, -7.6]} rotation-y={-0.35}>
+      <group position={open?[barStation.x,0,barStation.z-.6]:[6.4, 0, -7.6]} rotation-y={-0.35}>
         <RoundedBox args={[3.4, 1.05, 1.1]} position={[0, 0.52, 0]} radius={0.06} castShadow receiveShadow>
           <meshStandardMaterial color="#2c1a12" roughness={0.5} />
         </RoundedBox>
@@ -147,7 +148,7 @@ export default function Ambiance({title = "BLACKJACK",hall=false,open=false}: {t
       </group>
 
       {/* Plante verte à gauche */}
-      <group position={hall?[-8.75,0,-7.35]:[-4.18, 0, -7.3]}>
+      <group position={open?[atmStation.x-1.5,0,atmStation.z-1.4]:hall?[-8.75,0,-7.35]:[-4.18, 0, -7.3]}>
         <mesh position={[0, 0.22, 0]} castShadow receiveShadow>
           <cylinderGeometry args={[0.26, 0.2, 0.44, 16]} />
           <meshStandardMaterial color="#b5651d" roughness={0.7} />
@@ -172,7 +173,7 @@ export default function Ambiance({title = "BLACKJACK",hall=false,open=false}: {t
 
       {/* Tabourets de bar devant le comptoir */}
       {[-1.1, 0, 1.1].map((x) => (
-        <group key={x} position={[6.4 + x, 0, -6.2]}>
+        <group key={x} position={open?[barStation.x+x,0,barStation.z+.8]:[6.4 + x, 0, -6.2]}>
           <mesh position={[0, 0.02, 0]}>
             <cylinderGeometry args={[0.18, 0.22, 0.04, 16]} />
             <meshStandardMaterial color="#3a3a44" metalness={0.6} roughness={0.4} />

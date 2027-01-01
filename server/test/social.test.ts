@@ -4,7 +4,33 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WalletStore } from "../src/game/wallet";
+import { atelier, items } from "@blackjack/shared";
 import { installEmotes } from "../src/rooms/emotes";
+
+it("conserve les achats des quatre collections et les deux emplacements équipés", () => {
+  const dir = mkdtempSync(join(tmpdir(), "dysino-atelier-"));
+  try {
+    const store = new WalletStore(dir);
+    const key = "c".repeat(64);
+    expect(new Set(items.map(item => item.id)).size).toBe(items.length);
+    expect(atelier).toHaveLength(20);
+    expect(() => store.transact(key, "shop", "buy", "dragon")).toThrow();
+    const total = atelier.reduce((sum, item) => sum + item.cost, 0);
+    store.arcade(key, total);
+    store.transact(key, "atm", "withdraw", total);
+    for (const item of atelier) {
+      const profile = store.transact(key, "shop", "buy", item.id);
+      expect(profile[item.type]).toBe(item.id);
+    }
+    store.transact(key, "shop", "equip", "tide");
+    store.transact(key, "shop", "equip", "katana");
+    expect(new WalletStore(dir).read(key)).toMatchObject({
+      skin: "tide", extra: "katana", cash: 0, owned: atelier.map(item => item.id),
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 it("filtre les gestes inconnus et limite les répétitions par joueur", () => {
   const room = { onMessage: vi.fn(), broadcast: vi.fn() };

@@ -1,14 +1,17 @@
+import {authorizeSeat,admit,forget,privateRoom,internal,issue} from "../access";
 import {Party} from "../game/party";
 import {installEmotes} from "./emotes";
 import {Room, matchMaker,type Client} from "colyseus";
-import {rankOf,sofaSeats,stations,nearby,walkable,type Visitor,type CasinoGame} from "@blackjack/shared";
+import {DEFAULT_CONFIG,rankOf,hallSpawn,sofaSeats,stations,tableStations,nearby,walkable,type Visitor,type CasinoGame} from "@blackjack/shared";
 import {wallets} from "../game/wallet";
 
 export class Hall extends Room {
- maxClients=5;
+  static onAuth = authorizeSeat;
+  maxMessagesPerSecond = 100;
+ autoDispose=false;
  private people=new Map<string,Visitor>();
  private keys=new Map<string,string>();
- private tables=new Map<CasinoGame|"chess1"|"chess2",Promise<string>>();
+ private tables=new Map<string,Promise<string>>();
  private pendingVisits=new Map<string,Promise<string>>();
  private dirty=false;
  private spinning=new Map<string,number>();
@@ -18,6 +21,10 @@ export class Hall extends Room {
    try{wallets.arcade(key,amount);const c=this.clients.getById(id);if(c)this.sync(c);return true}
    catch{this.clients.getById(id)?.send("notice","Récompense non créditée.");return false}
  });
+ syncChess(visitor:string){
+   const client=this.clients.getById(visitor);
+   if(client)this.sync(client);
+ }
  updateChess(station:string,visitor:string,white:boolean,board:string,from:number,to:number){
    const p=this.people.get(visitor);
    if(p && p.table===station && (station==="chess1"||station==="chess2")){
@@ -32,21 +39,23 @@ export class Hall extends Room {
  private publishParty(){
    for(const p of this.party.humans)this.clients.getById(p.id)?.send("party",this.party.view(p.id))
  }
- private async table(game:CasinoGame|"chess1"|"chess2"){
-   const cached=this.tables.get(game);
+ private async table(game:CasinoGame|"chess1"|"chess2",number=1){
+   const key=game+number;
+   const cached=this.tables.get(key);
    if(cached){
      const id=await cached;
      if(await matchMaker.getRoomById(id))return id;
      // Un autre joueur a pu recréer cette table pendant la vérification.
-     const replacement=this.tables.get(game);
+     const replacement=this.tables.get(key);
      if(replacement&&replacement!==cached)return replacement;
    }
-   const pending=(game==="chess1"||game==="chess2" ? matchMaker.createRoom("chess",{station:game,hall:this.roomId}) : matchMaker.createRoom(game,{})).then(r=>r.roomId);
-   this.tables.set(game,pending);
-   pending.catch(()=>{if(this.tables.get(game)===pending)this.tables.delete(game)});
+   const pending=(game==="chess1"||game==="chess2" ? matchMaker.createRoom("chess",{internal,station:game,hall:this.roomId}) : matchMaker.createRoom(game,{internal,number})).then(r=>r.roomId);
+   this.tables.set(key,pending);
+   pending.catch(()=>{if(this.tables.get(key)===pending)this.tables.delete(key)});
    return pending;
  }
- onCreate(){
+ onCreate(options:{internal?:string}){
+    privateRoom(options);
   installEmotes(this);
   // Deux pas fixes par image réseau. Aucun client ne décide des positions ou gains.
   this.clock.setInterval(()=>{
@@ -57,7 +66,7 @@ export class Hall extends Room {
    const p=this.people.get(c.sessionId);
    if(!p||p.table||p.club||!d)return;
    if(d.type==="join"&&!p.party){
-    if(!this.party.join(p)){c.send("notice","Partie en cours. Attends la prochaine !");return}
+    if(!this.party.join(p)){c.send("notice",this.party.s.phase==="lobby"?"Party est complet.":"Partie en cours. Attends la prochaine !");return}
     delete p.sofa;p.party=true;this.dirty=true;
    }else if(d.type==="leave"){
     this.leaveParty(p);c.send("party",null)
@@ -103,14 +112,18 @@ export class Hall extends Room {
     if(!p||p.party||p.table||p.club||p.sofa!==undefined||!data||![data.x,data.z,data.yaw].every(Number.isFinite)||!walkable(data.x,data.z))return;
     Object.assign(p,{x:data.x,z:data.z,yaw:data.yaw});this.dirty=true;
   });
-  this.onMessage("visit",async(c,game)=>{
+  this.onMessage("visit",async(c,data)=>{
+   const game=data?.game, number=data?.number===2?2:1, watch=data?.watch===true;
    const p=this.people.get(c.sessionId);
    if(!p||this.pendingVisits.has(c.sessionId))return;
    if(p.party||p.club||p.table||p.sofa!==undefined){
     c.send("visitError","Retour au salon en cours. Réessaie avec E.");
     return;
    }
-   if(!["blackjack","roulette","chess1","chess2"].includes(game as string)||!stations.some(s=>s.id===game&&nearby(p,s))){
+   const station = game==="chess1"||game==="chess2"
+     ? stations.find(s=>s.id===game)
+     : tableStations.find(s=>s.game===game&&s.number===number);
+   if(!station||!nearby(p,station)){
     c.send("visitError","Approche-toi de la table et réessaie avec E.");
     return;
    }
@@ -125,7 +138,7 @@ export class Hall extends Room {
      this.pendingVisits.set(c.sessionId,request);
      try{
        const id=await request;
-       if(this.pendingVisits.get(c.sessionId)===request)c.send("joinChess",id);
+       if(this.pendingVisits.get(c.sessionId)===request)c.send("joinChess",issue(id,{name:p.name,wallet:this.keys.get(c.sessionId)!,visitor:c.sessionId}));
      }catch{
        if(this.pendingVisits.get(c.sessionId)!==request)return;
        p.table="";this.dirty=true;c.send("visitError","Table d’échecs indisponible. Réessaie avec E.");
@@ -134,12 +147,16 @@ export class Hall extends Room {
      }
      return;
    }
-   p.table=game;this.dirty=true;
-   const request=this.table(game);
+   if(game==="blackjack"&&!watch&&[...this.people.values()].filter(v=>v.table===game+number).length>=DEFAULT_CONFIG.maxPlayers){
+     c.send("visitError","Table complète. Choisis l’autre table ou regarde la partie.");
+     return;
+   }
+   p.table=game+number+(watch?"-watch":"");this.dirty=true;
+   const request=this.table(game,number);
    this.pendingVisits.set(c.sessionId,request);
    try{
     const id=await request;
-    if(this.pendingVisits.get(c.sessionId)===request)c.send("joinTable",id);
+    if(this.pendingVisits.get(c.sessionId)===request)c.send("joinTable",{...issue(id,{name:p.name,wallet:this.keys.get(c.sessionId)!,watch}),watch,number});
    }catch{
     if(this.pendingVisits.get(c.sessionId)!==request)return;
     p.table="";this.dirty=true;c.send("visitError","Table indisponible. Réessaie avec E.");
@@ -205,13 +222,15 @@ export class Hall extends Room {
     c.send("profile",profile);this.dirty=true
    }
  }
- onJoin(c:Client,o:{name:string;wallet:string}){
+ onJoin(c:Client,options:{ticket?:string}){
+  const o=admit(this.roomId,c,options);
   if([...this.keys.values()].includes(o.wallet))throw Error("Ce profil est déjà dans ce salon.");
   const profile=wallets.read(o.wallet);
   let seat=0;while([...this.people.values()].some(p=>p.seat===seat))seat++;
   this.keys.set(c.sessionId,o.wallet);
-  this.people.set(c.sessionId,{id:c.sessionId,name:String(o.name).trim().slice(0,20)||"Invité",seat,rank:rankOf(profile),x:[0,-1.2,1.2,-2.4,2.4][seat]!,z:5.5,yaw:Math.PI,skin:profile.skin??"",extra:profile.extra??"",drink:"",until:0,table:""});
+  this.people.set(c.sessionId,{id:c.sessionId,name:String(o.name).trim().slice(0,20)||"Invité",seat,rank:rankOf(profile),...hallSpawn(seat),yaw:Math.PI,skin:profile.skin??"",extra:profile.extra??"",drink:"",until:0,table:""});
   this.dirty=true;
  }
- onLeave(c:Client){const p=this.people.get(c.sessionId);if(p)this.leaveParty(p);this.spinning.delete(c.sessionId);this.publishParty();this.pendingVisits.delete(c.sessionId);this.keys.delete(c.sessionId);this.people.delete(c.sessionId);this.dirty=true}
+ onLeave(c:Client){
+    forget(c);const p=this.people.get(c.sessionId);if(p)this.leaveParty(p);this.spinning.delete(c.sessionId);this.publishParty();this.pendingVisits.delete(c.sessionId);this.keys.delete(c.sessionId);this.people.delete(c.sessionId);this.dirty=true}
 }

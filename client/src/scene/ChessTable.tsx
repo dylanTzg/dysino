@@ -7,7 +7,7 @@ import { deserializeBoard, type Visitor, initialBoard, type Board, type PieceTyp
 import {RoundedBox} from "@react-three/drei";
 import Character,{type ChessPose} from "./Character";
 import {Shadow, Surface, Studio} from "./Studio";
-import {chessSymbol} from "./chessSymbols";
+
 import {CasinoFloor} from "./Table";
 
 function model(type: PieceType) {
@@ -105,10 +105,7 @@ function surface({board,flipped,selected,legal,lastMove}:View){
   return map;
 }
 
-const base = new T.CylinderGeometry(.397,.407,.115,48).translate(0,.058,0);
-const face = new T.CircleGeometry(.399,48).rotateX(-Math.PI/2).translate(0,.117,0);
-
-function Set3D(props:View & {symbols?:boolean; moving?:Ref<T.Mesh>}){
+function Set3D(props:View & {moving?:Ref<T.Mesh>}){
   const {board,flipped,selected,legal,lastMove,play}=props;
   const map=useMemo(()=>surface({board,flipped,selected,legal,lastMove}),[board,flipped,selected,legal,lastMove]);
   useEffect(()=>()=>map.dispose(),[map]);
@@ -125,15 +122,6 @@ function Set3D(props:View & {symbols?:boolean; moving?:Ref<T.Mesh>}){
     {board.map((p,i)=>{
       if(!p)return null;
       const j=flipped?63-i:i;
-      if(props.symbols) return <mesh key={i} geometry={base}
-        ref={i===lastMove?.[1]?props.moving:undefined} scale={p.type==="p"?.84:1}
-        position={[j%8-3.5,0,Math.floor(j/8)-3.5]}
-        onClick={play?e=>{e.stopPropagation();play(i)}:undefined}>
-        <meshStandardMaterial color={p.color==="w"?"#af8055":"#151226"}/>
-        <mesh geometry={face}>
-          <meshBasicMaterial map={chessSymbol(p.type,p.color==="w")} toneMapped={false}/>
-        </mesh>
-      </mesh>;
       return <mesh key={i} ref={i===lastMove?.[1]?props.moving:undefined} scale-y={.89} geometry={shapes[p.type]} position={[j%8-3.5,0,Math.floor(j/8)-3.5]}
         rotation-y={p.type==="n"?(j%8<4?.45:Math.PI-.45):0}
         onClick={play?e=>{e.stopPropagation();play(i)}:undefined}>
@@ -168,7 +156,7 @@ function Chair({player,pose}:{player?:Seat;pose:ChessPose}){
   </>;
 }
 
-function Furniture({seats,poses,focus=false}:{seats:(Seat|undefined)[];poses:ChessPose[];focus?:boolean}){
+function Furniture({seats,poses}:{seats:(Seat|undefined)[];poses:ChessPose[]}){
   return <>
     <Shadow size={2.25} depth={2.25}/>
     <mesh position-y={.43}><cylinderGeometry args={[.14,.21,.86,32]}/><Surface type="walnut" color="#45202a"/></mesh>
@@ -178,7 +166,7 @@ function Furniture({seats,poses,focus=false}:{seats:(Seat|undefined)[];poses:Che
     {[.655,.714,.72].map((r,i)=><mesh key={r} rotation-x={Math.PI/2} position-y={i===2?.94:.994}>
       <torusGeometry args={[r,i===2?.009:.004,8,80]}/><Surface type="brass" color="#ffcd75"/>
     </mesh>)}
-    {[0,1].map(i=><group key={i} position-z={i?-distance:distance} rotation-y={i?0:Math.PI} visible={!focus}>
+    {[0,1].map(i=><group key={i} position-z={i?-distance:distance} rotation-y={i?0:Math.PI}>
       <Chair player={seats[i]} pose={poses[i]!}/>
     </group>)}
   </>;
@@ -189,17 +177,13 @@ const square=(i:number,flipped?:boolean)=>{
   return new T.Vector3(j%8-3.5,0,Math.floor(j/8)-3.5);
 };
 
-function Match(props:View & {seats:(Seat|undefined)[];focus:boolean;hall?:boolean}){
+function Match(props:View & {seats:(Seat|undefined)[];hall?:boolean}){
   const {size,camera}=useThree();
-  const {lastMove,flipped,focus,board,seats}=props;
+  const {lastMove,flipped,board,seats}=props;
   const poses=useMemo(()=>[rest(-.32),rest(.32)],[]);
   const piece=useRef<T.Mesh>(null);
-  const inset=useRef<T.Group>(null), copy=useRef<T.Mesh>(null);
-  const waiting=!props.hall && !seats[1];
-  const portrait=!props.hall && !waiting && size.height>size.width*1.25 && !focus;
-  const overhead=useRef(Number(waiting));
   const reduced=useMemo(()=>matchMedia("(prefers-reduced-motion: reduce)").matches,[]);
-  const blend=useRef(0);
+
   const elapsed=useRef(2);
   const first=useRef(true);
   const from=lastMove?.[0],to=lastMove?.[1];
@@ -207,32 +191,11 @@ function Match(props:View & {seats:(Seat|undefined)[];focus:boolean;hall?:boolea
     elapsed.current=first.current||reduced||from===undefined?2:0;
     first.current=false;
   },[from,to,reduced]);
-  useFrame((_,dt)=>{
+  useFrame(()=>{
     if(props.hall)return;
-    const {lerp,damp}=T.MathUtils;
-    const k=blend.current=reduced||portrait?Number(focus):damp(blend.current,Number(focus),9,dt);
-    const top=overhead.current=reduced||portrait?Number(waiting):damp(overhead.current,Number(waiting),7,dt);
-    const yaw=(1-k)*(1-top)*Math.PI/2;
-    const pitch=lerp(lerp(.63,Math.PI/2-.001,top),1.12,k);
-    const y=lerp(.974,height,Math.max(k,top));
-    camera.position.set(6*Math.cos(pitch)*Math.sin(yaw),y+6*Math.sin(pitch),6*Math.cos(pitch)*Math.cos(yaw));
-    camera.lookAt(0,y,0);
-    const wide=Math.min(size.width/3.08,size.height/2.53);
-    const available=Math.max(150,size.height-(size.height<510?116:174));
-    // Vue d'attente : garder le plateau entier entre le statut et les commandes.
-    const table=Math.min(size.width/1.53,available/1.53);
-    camera.zoom=lerp(lerp(wide,table,top),Math.min(size.width/.95,available/.9),k);
-    if(portrait && inset.current){
-      // Les deux vues partagent la caméra et les événements de pointage.
-      const zoom=camera.zoom=Math.min(wide,available/5.24);
-      const offset=1.42;
-      camera.translateY(-offset);
-      inset.current.position.set(0,0,-3.1).applyQuaternion(camera.quaternion).add(camera.position);
-      inset.current.quaternion.copy(camera.quaternion);
-      inset.current.translateY(-1.04);
-      inset.current.rotateX(1.13);
-      inset.current.scale.setScalar(Math.min(size.width*.103/zoom,.34));
-    }
+    camera.position.set(4.6,4.7,2.1);
+    camera.lookAt(0,.98,0);
+    camera.zoom=Math.min(size.width/3.08,size.height/2.53);
     camera.updateProjectionMatrix();
   },-2);
   useFrame((_,dt)=>{
@@ -245,7 +208,7 @@ function Match(props:View & {seats:(Seat|undefined)[];focus:boolean;hall?:boolea
     const lift=1.32*smoothstep(t,.2,.34)*(1-smoothstep(t,.64,.76));
     const pos=piece.current.position.lerpVectors(a,b,progress);
     pos.y=lift;
-    copy.current?.position.copy(pos);
+
     const mine=board[to]?.color===(flipped?"b":"w");
     const dir=mine?-1:1, pose=poses[mine?0:1]!;
     pose.side=(a.x+b.x)*dir<0?-1:1;
@@ -256,14 +219,13 @@ function Match(props:View & {seats:(Seat|undefined)[];focus:boolean;hall?:boolea
   },-1);
   return <>
     {!props.hall&&<><Studio/><CasinoFloor hall/></>}
-    {portrait&&<group ref={inset}><Set3D {...props} symbols moving={copy}/></group>}
-    <Furniture seats={seats} poses={poses} focus={focus}/>
-    <group position-y={height} scale={.1}><Set3D {...props} symbols={waiting||focus} moving={piece}/></group>
+    <Furniture seats={seats} poses={poses}/>
+    <group position-y={height} scale={.1}><Set3D {...props} moving={piece}/></group>
   </>;
 }
 
-export function ChessBoard(props:View & {seats:(Seat|undefined)[];focus:boolean}){
-  return <Canvas orthographic dpr={[1,1.75]} gl={{antialias:true}} camera={{position:[5,5,0],near:.1,far:60}}>
+export function ChessBoard(props:View & {seats:(Seat|undefined)[]}){
+  return <Canvas orthographic dpr={[1,1.75]} gl={{antialias:true}} camera={{position:[4.6,4.7,2.1],near:.1,far:16}}>
     <color attach="background" args={["#160f20"]}/>
     <hemisphereLight args={["#fff6ee","#b6a5bf",1.24]}/>
     <directionalLight position={[3,7,-4]} intensity={2.15} color="#ffe7ce"/>
@@ -279,6 +241,6 @@ export default function ChessTable({position,players}:{position:[number,number,n
   const lastMove=useMemo<[number,number]|null>(()=>from>=0?[from,to]:null,[from,to]);
   const seats=[true,false].map(white=>players.find(p=>p.chess?.white===white));
   return <group position={position}>
-    <Match hall seats={seats} board={board} lastMove={lastMove} focus={false}/>
+    <Match hall seats={seats} board={board} lastMove={lastMove}/>
   </group>;
 }

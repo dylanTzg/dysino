@@ -1,11 +1,12 @@
+import { tr } from "../i18n";
 import { formatChips } from "../formatChips";
 import { BlackjackShowdown } from "./Showdown";
-import { invitation, shareLink } from "../net/client";
+import { invitation } from "../net/client";
 import { useDealerHand } from "./useDealerHand";
 import { SoundButton, ReactionLine, useSuspenseSound } from "./Showtime";
 import { Refill } from "./Wallet";
 import "./hud.css";
-import { chipValues } from "../chipValues";
+import { chipValues, vipChips } from "../chipValues";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   DEFAULT_CONFIG,
@@ -22,7 +23,7 @@ import {
 } from "@blackjack/shared";
 import { assignSeats } from "../scene/layout";
 
-const copyText = shareLink ? "Copier le lien" : "Copier le code";
+const copyText = "Copier le lien";
 
 interface Props {
   snapshot: ClientState;
@@ -66,7 +67,7 @@ function HandBadge({ total, soft }: { total: number; soft: boolean }) {
   const bust = total > 21;
   return (
     <span
-      title={soft ? "Main souple (as compté 11)" : "Total de la main"}
+      title={soft ? tr("Main souple (as compté 11)") : tr("Total de la main")}
       className={`flex h-11 min-w-11 flex-col items-center justify-center rounded-full border-2 px-2 transition-colors duration-300 ${
         bust
           ? "border-red-500 text-red-400"
@@ -77,7 +78,7 @@ function HandBadge({ total, soft }: { total: number; soft: boolean }) {
     >
       <span className="text-base font-bold leading-none tabular-nums">{total}</span>
       {soft && total <= 21 && (
-        <span className="text-[8px] uppercase leading-tight text-neutral-400">souple</span>
+        <span className="text-[8px] uppercase leading-tight text-neutral-400">{tr("souple")}</span>
       )}
     </span>
   );
@@ -135,9 +136,10 @@ function Balance({
   );
 }
 
-function BetControls({ me, players, onBet: onMain, onFollow }: Pick<Props, "onBet" | "onFollow"> & {
+function BetControls({ me, players, minBet, onBet: onMain, onFollow }: Pick<Props, "onBet" | "onFollow"> & {
   me: ClientPlayer;
   players: ClientPlayer[];
+  minBet: number;
 }) {
   const [selected, select] = useState(me.follow?.target ?? "");
   const others = players.filter(p => p.id !== me.id && p.connected);
@@ -147,16 +149,16 @@ function BetControls({ me, players, onBet: onMain, onFollow }: Pick<Props, "onBe
   const reserved = selected ? me.bet : (me.follow?.amount ?? 0);
   const cap = cancelled ? 0 : Math.max(0, me.chips - sideTotal - reserved);
   const bet = selected ? (me.follow?.amount ?? 0) : me.bet;
+  const chips = minBet > DEFAULT_CONFIG.minBet ? vipChips : BET_CHIPS;
   const onBet = (amount: number) => {
     if (!selected) onMain(amount);
     else if (owner) onFollow(owner.id, amount);
   };
   const followers = others.filter(p => p.follow?.target === me.id);
 
-  if (me.chips < DEFAULT_CONFIG.minBet) {
+  if (me.chips < minBet) {
     return (
-      <p className="text-center text-sm text-red-300">
-        Solde de {formatChips(me.chips)} jetons · Mise minimale {DEFAULT_CONFIG.minBet}{" "}
+      <p className="text-center text-sm text-red-300"> {tr("Solde de")} {formatChips(me.chips)} {tr("jetons · Mise minimale")} {minBet}{" "}
         <Refill at={me.refillAt} chips={me.chips} />
       </p>
     );
@@ -166,57 +168,53 @@ function BetControls({ me, players, onBet: onMain, onFollow }: Pick<Props, "onBe
     <>
     {(others.length > 0 || selected) && (
       <div className="follow-bet">
-        <div className="hand-options" role="group" aria-label="Choisir la main">
-          <button type="button" aria-pressed={!selected} onClick={() => select("")}>
-            Ma main · {formatChips(me.bet)} ◉
+        <div className="hand-options" role="group" aria-label={tr("Choisir la main")}>
+          <button type="button" aria-pressed={!selected} onClick={() => select("")}> {tr("Ma main ·")} {formatChips(me.bet)} ◉
           </button>
           {others.map(p => (
             <button type="button" key={p.id} aria-pressed={selected === p.id}
               disabled={!!me.follow && me.follow.target !== p.id}
-              onClick={() => select(p.id)}>
-              Avec {p.name} · {p.bet ? formatChips(p.bet) + " ◉" : "en attente"}
+              onClick={() => select(p.id)}> {tr("Avec")} {p.name} · {p.bet ? formatChips(p.bet) + " ◉" : tr("en attente")}
             </button>
           ))}
         </div>
         <span role="status">
-          {cancelled ? "Joueur absent. Choisissez une autre main."
-            : owner && !owner.bet ? "En attente de sa mise. Sans mise de sa part, aucun débit."
-            : owner ? "Votre ami joue la main. Après un split, vous suivez la première."
-            : followers.length && !me.bet ? "Misez sur Ma main pour jouer ensemble."
-            : "Choisissez un ami pour miser sur sa main."}
-          {followers.length > 0 && <b> · {followers.map(p=>p.name).join(", ")} sur votre main</b>}
+          {cancelled ? tr("Joueur absent. Choisissez une autre main.")
+            : owner && !owner.bet ? tr("En attente de sa mise. Sans mise de sa part, aucun débit.")
+            : owner ? tr("Votre ami joue la main. Après un split, vous suivez la première.")
+            : followers.length && !me.bet ? tr("Misez sur Ma main pour jouer ensemble.")
+            : tr("Choisissez un ami pour miser sur sa main.")}
+          {followers.length > 0 && <b> · {followers.map(p=>p.name).join(", ")} {tr("sur votre main")}</b>}
         </span>
-        {me.follow && <button onClick={() => { onFollow(me.follow!.target, 0); select(""); }} aria-label="Annuler le suivi">
+        {me.follow && <button onClick={() => { onFollow(me.follow!.target, 0); select(""); }} aria-label={tr("Annuler le suivi")}>
           {me.follow.name} · {formatChips(me.follow.amount)} ◉ ×
         </button>}
       </div>
     )}
     <div className="wager">
-      <Balance title={selected ? "Sur sa main" : "Votre mise"} amount={bet} />
-      <Balance title="Votre solde" amount={me.chips} refillAt={me.refillAt} />
-      <div className="chip-row" role="group" aria-label="Ajouter à la mise">
-        {BET_CHIPS.map(({ value, color }) => (
+      <Balance title={selected ? tr("Sur sa main") : tr("Votre mise")} amount={bet} />
+      <Balance title={tr("Votre solde")} amount={me.chips} refillAt={me.refillAt} />
+      <div className="chip-row" role="group" aria-label={tr("Ajouter à la mise")}>
+        {chips.map(({ value, color }) => (
           <button
             key={value}
             className="token"
             style={{ backgroundColor: color }}
             onClick={() => onBet(bet + value)}
-            disabled={bet + value > cap}
-            title={`Ajouter ${value} jetons`}
-            aria-label={`Ajouter ${value} jetons`}
+            disabled={bet + value > cap || bet + value < minBet}
+            title={`${tr("Ajouter")} ${value} ${tr("jetons")}`}
+            aria-label={`${tr("Ajouter")} ${value} ${tr("jetons")}`}
           >
-            <span>{value}</span>
+            <span className={value >= 1000 ? "four-digit" : undefined}>{value}</span>
           </button>
         ))}
       </div>
       <div className="bet-shortcuts">
-        <button onClick={() => onBet(0)} disabled={bet === 0}>
-          Effacer
-        </button>
+        <button onClick={() => onBet(0)} disabled={bet === 0}> {tr("Effacer")} </button>
         <button
           onClick={() => onBet(cap)}
-          disabled={bet >= cap || cap < DEFAULT_CONFIG.minBet}
-          title={`Miser ${formatChips(cap)} jetons`}
+          disabled={bet >= cap || cap < minBet}
+          title={`${tr("Miser")} ${formatChips(cap)} ${tr("jetons")}`}
         >
           Max
         </button>
@@ -225,13 +223,11 @@ function BetControls({ me, players, onBet: onMain, onFollow }: Pick<Props, "onBe
         {bet > 0 ? (
           <>
             <span aria-hidden="true">✓ </span>
-            {owner ? (owner.bet ? "Mise sur la main de " : "Mise réservée pour ") + owner.name : bet === cap ? "Mise de tout le solde disponible" : "Mise enregistrée"}
-            <span className="sr-only"> de {bet} jetons</span>
+            {owner ? (owner.bet ? tr("Mise sur la main de ") : tr("Mise réservée pour ")) + owner.name : bet === cap ? tr("Mise de tout le solde disponible") : tr("Mise enregistrée")}
+            <span className="sr-only"> {tr("de")} {bet} {tr("jetons")}</span>
           </>
         ) : (
-          <>
-            Mise minimale de {DEFAULT_CONFIG.minBet} jetons · {formatChips(cap)} jetons disponibles
-          </>
+          <> {tr("Mise minimale de")} {minBet} {tr("jetons ·")} {formatChips(cap)} {tr("jetons disponibles")} </>
         )}
       </p>
     </div>
@@ -261,15 +257,15 @@ function SideBetControls({
   const rows: { kind: SideBetKind; title: string; desc: string; pays: string }[] = [
     {
       kind: "pair",
-      title: "Paire",
-      desc: "Vos 2 premières cartes ont le même rang (ex. deux 8).",
-      pays: "rapporte 5:1 à 25:1",
+      title: tr("Paire"),
+      desc: tr("Vos 2 premières cartes ont le même rang (ex. deux 8)."),
+      pays: tr("rapporte 5:1 à 25:1"),
     },
     {
       kind: "dealerBust",
-      title: "Bust croupier",
-      desc: "Le croupier dépasse 21 à la fin de la manche.",
-      pays: "rapporte 2:1",
+      title: tr("Bust croupier"),
+      desc: tr("Le croupier dépasse 21 à la fin de la manche."),
+      pays: tr("rapporte 2:1"),
     },
   ];
 
@@ -280,12 +276,10 @@ function SideBetControls({
         onClick={() => setOpen((o) => !o)}
         className="flex w-full items-center justify-between text-xs text-neutral-400 transition hover:text-amber-300"
       >
-        <span>
-          Paris annexes
-          {total > 0 && (
+        <span> {tr("Paris annexes")} {total > 0 && (
             <span className="ml-1 font-semibold text-amber-300">
               {total}
-              <span className="hidden sm:inline"> jetons</span>
+              <span className="hidden sm:inline"> {tr("jetons")}</span>
             </span>
           )}
         </span>
@@ -295,9 +289,7 @@ function SideBetControls({
       {open && (
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
           {disabled && (
-            <p className="text-xs text-neutral-300 sm:col-span-2">
-              Placez d'abord une mise principale pour activer les paris annexes.
-            </p>
+            <p className="text-xs text-neutral-300 sm:col-span-2"> {tr("Placez d'abord une mise principale pour activer les paris annexes.")} </p>
           )}
           {rows.map(({ kind, title, desc, pays }) => {
             const stake = kind === "pair" ? me.sideBets.pair : me.sideBets.dealerBust;
@@ -313,7 +305,7 @@ function SideBetControls({
                 </div>
                 <p className="mt-0.5 text-[11px] text-neutral-400">{desc}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs text-neutral-300">Mise :</span>
+                  <span className="text-xs text-neutral-300">{tr("Mise :")}</span>
                   <span
                     className={`w-8 text-right text-xs font-bold tabular-nums ${
                       stake > 0 ? "text-amber-300" : "text-neutral-600"
@@ -335,9 +327,7 @@ function SideBetControls({
                     <button
                       onClick={() => onSideBet(kind, 0)}
                       className="rounded-md border border-neutral-700 px-2 py-1 text-[11px] text-neutral-400 transition hover:border-red-700 hover:text-red-300"
-                    >
-                      Retirer
-                    </button>
+                    > {tr("Retirer")} </button>
                   )}
                 </div>
               </div>
@@ -407,13 +397,10 @@ export default function Hud({
   const [copyLabel, setCopyLabel] = useState(copyText);
   const copyCode = async () => {
     try {
-      await navigator.clipboard.writeText(invitation(tableCode));
-      setCopyLabel(shareLink ? "Lien copié" : "Code copié");
+      await navigator.clipboard.writeText(invitation());
+      setCopyLabel(tr("Lien copié"));
     } catch {
-      if (shareLink) return void window.prompt("Copie ce lien pour tes amis", invitation(tableCode));
-      setCopyLabel("Copie manuelle");
-      const code = document.getElementById("room-code");
-      if (code) window.getSelection()?.selectAllChildren(code);
+      return void window.prompt(tr("Copie ce lien pour tes amis"), invitation());
     }
     setTimeout(() => setCopyLabel(copyText), 2200);
   };
@@ -439,15 +426,15 @@ export default function Hud({
   const phaseSubtitle =
     snapshot.phase === "betting"
       ? me?.bet || me?.follow
-        ? "Distribution dans"
-        : "Choisissez vos jetons"
+        ? tr("Distribution dans")
+        : tr("Choisissez vos jetons")
       : snapshot.phase === "playing"
         ? activePlayer
-          ? `Tour de ${activePlayer.name}${activePlayer.hands.length > 1 ? ` (main ${activePlayer.activeHand + 1})` : ""}`
-          : "Distribution…"
+          ? `${tr("Tour de")} ${activePlayer.name}${activePlayer.hands.length > 1 ? ` ${tr("(main")} ${activePlayer.activeHand + 1})` : ""}`
+          : tr("Distribution…")
         : snapshot.phase === "dealer"
-          ? "Le croupier joue"
-          : "Paiement des gains";
+          ? tr("Le croupier joue")
+          : tr("Paiement des gains");
 
   return (
     <div
@@ -457,20 +444,20 @@ export default function Hud({
       <BlackjackShowdown table={snapshot} self={selfId} urgent={myTurn && urgent}/>
       {/* Barre haute */}
       <div className="hud-top">
-        <button onClick={copyCode} className="room-key" aria-label={`${copyText} ${tableCode}`}>
+        <button onClick={copyCode} className="room-key" aria-label={`${tr(copyText)} ${tableCode}`}>
           <span id="room-code" className="font-mono select-all">
             {tableCode}
           </span>
-          <span aria-live="polite">{copyLabel}</span>
+          <span aria-live="polite">{tr(copyLabel)}</span>
         </button>
         <div className="phase-box" data-urgent={urgent}>
           <div className="phase-info">
-            <strong>{myTurn ? (me.hands.length > 1 ? `À vous · M${me.activeHand + 1}` : "À vous de jouer") : PHASE_LABELS[snapshot.phase]}</strong>
-            <span>{myTurn ? "Choisissez une action" : phaseSubtitle}</span>
+            <strong>{myTurn ? (me.hands.length > 1 ? `${tr("À vous · M")}${me.activeHand + 1}` : tr("À vous de jouer")) : tr(PHASE_LABELS[snapshot.phase])}</strong>
+            <span>{myTurn ? tr("Choisissez une action") : phaseSubtitle}</span>
           </div>
           {timed && (
             <>
-              <time role="timer" aria-label={`${secondsLeft} secondes restantes`}>
+              <time role="timer" aria-label={`${secondsLeft} ${tr("secondes restantes")}`}>
                 {formatTime(secondsLeft)}
               </time>
               <div className="time-track" aria-hidden="true">
@@ -488,36 +475,32 @@ export default function Hud({
                 (snapshot.phase === "playing" || snapshot.phase === "dealer") &&
                 (myTotalBet > 0 || me?.follow) &&
                 !window.confirm(me?.follow
-                  ? "Vos mises seront réglées à la fin de la manche. D’ici là, vos jetons seront indisponibles. Quitter la table ?"
-                  : "Quitter maintenant abandonne les jetons engagés. Quitter la table ?")
+                  ? tr("Vos mises seront réglées à la fin de la manche. Votre solde restant est disponible immédiatement. Quitter la table ?")
+                  : tr("Quitter maintenant abandonne les jetons engagés. Quitter la table ?"))
               )
                 return;
               onLeave();
             }}
             className="leave"
-          >
-            Quitter
-          </button>
+          > {tr("Quitter")} </button>
         </div>
         <button
           className="roster-toggle"
           aria-expanded={showPlayers}
           onClick={() => setShowPlayers(!showPlayers)}
         >
-          {showPlayers ? "Masquer" : `Joueurs (${players.length})`}
+          {showPlayers ? tr("Masquer") : `${tr("Joueurs (")}${players.length})`}
         </button>
       </div>
 
       <div className={`roster ${showPlayers ? "expanded" : ""}`}>
-        <p className="text-center text-xs text-neutral-300">
-          Manche {snapshot.round + (snapshot.phase === "betting" ? 1 : 0)} · Sabot de{" "}
-          {snapshot.shoeRemaining} cartes
-        </p>
+        <p className="text-center text-xs text-neutral-300"> {tr("Manche")} {snapshot.round + (snapshot.phase === "betting" ? 1 : 0)} {tr("· Sabot de")}{" "}
+          {snapshot.shoeRemaining} {tr("cartes")} </p>
         {/* Total du croupier : carte visible seule tant que la cachée est secrète */}
         {snapshot.dealerCards.length > 0 && (
           <div className="rounded-xl border border-neutral-700 bg-black/50 px-3 py-2 backdrop-blur">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium text-neutral-100">Croupier</span>
+              <span className="text-sm font-medium text-neutral-100">{tr("Croupier")}</span>
               <span
                 className={`font-bold tabular-nums ${
                   dealerHand.total > 21
@@ -529,12 +512,12 @@ export default function Hud({
               >
                 {dealerHand.total}
                 {dealerHand.soft && dealerHand.total <= 21 && (
-                  <span className="ml-1 text-[9px] font-normal text-neutral-400">souple</span>
+                  <span className="ml-1 text-[9px] font-normal text-neutral-400">{tr("souple")}</span>
                 )}
               </span>
             </div>
             <div className="mt-0.5 text-[10px] text-neutral-400">
-              {snapshot.dealerHoleHidden ? "carte visible uniquement" : "main complète révélée"}
+              {snapshot.dealerHoleHidden ? tr("carte visible uniquement") : tr("main complète révélée")}
             </div>
           </div>
         )}
@@ -560,24 +543,22 @@ export default function Hud({
                     className="h-2.5 w-2.5 shrink-0 rounded-full"
                     style={{ background: seatColor(p.id) }}
                   />
-                  {p.id === selfId && <strong className="self-tag">Vous</strong>}
+                  {p.id === selfId && <strong className="self-tag">{tr("Vous")}</strong>}
                   <span className="truncate text-sm font-medium text-neutral-100">{p.name}</span>
                 </span>
                 {isActive && (
-                  <span className="shrink-0 rounded bg-amber-300 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-black">
-                    À JOUER{p.hands.length > 1 ? ` · M${p.activeHand + 1}` : ""}
+                  <span className="shrink-0 rounded bg-amber-300 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-black"> {tr("À JOUER")}{p.hands.length > 1 ? ` ${tr("· M")}${p.activeHand + 1}` : ""}
                   </span>
                 )}
-                {!p.connected && <span className="shrink-0 text-[10px] text-red-400">absent</span>}
+                {!p.connected && <span className="shrink-0 text-[10px] text-red-400">{tr("absent")}</span>}
               </div>
-              {p.follow && <div className="truncate text-xs text-amber-200">↗ {formatChips(p.follow.amount)} ◉ sur {p.follow.name}</div>}
+              {p.follow && <div className="truncate text-xs text-amber-200">↗ {formatChips(p.follow.amount)} {tr("◉ sur")} {p.follow.name}</div>}
               <div className="mt-1 flex items-center justify-between text-xs text-neutral-400">
                 <span className="roster-balance tabular-nums">
-                  {p.id === selfId ? "Votre solde" : "Solde"} · {formatChips(p.chips)} jetons
-                </span>
+                  {p.id === selfId ? tr("Votre solde") : tr("Solde")} · {formatChips(p.chips)} {tr("jetons")} </span>
                 {hand && (
                   <span
-                    title={hand.soft ? "Main souple" : "Total de la main"}
+                    title={hand.soft ? tr("Main souple") : tr("Total de la main")}
                     className={`font-bold tabular-nums ${
                       hand.total > 21
                         ? "text-red-400"
@@ -588,9 +569,7 @@ export default function Hud({
                   >
                     {hand.total}
                     {hand.soft && hand.total <= 21 && (
-                      <span className="ml-1 hidden text-[9px] font-normal text-neutral-400 sm:inline">
-                        souple
-                      </span>
+                      <span className="ml-1 hidden text-[9px] font-normal text-neutral-400 sm:inline"> {tr("souple")} </span>
                     )}
                   </span>
                 )}
@@ -639,7 +618,7 @@ export default function Hud({
                         <span
                           className={`text-right font-semibold ${resultColor(currentHand.result, currentHand.payout)}`}
                         >
-                          {RESULT_LABELS[currentHand.result as PlayerResult]}
+                          {tr(RESULT_LABELS[currentHand.result as PlayerResult])}
                           {currentHand.payout !== 0 &&
                             ` (${currentHand.payout > 0 ? "+" : ""}${currentHand.payout})`}
                         </span>
@@ -656,8 +635,8 @@ export default function Hud({
                       className={p.sideOutcomes.pair === "lose" ? "text-red-400" : "text-emerald-400"}
                     >
                       {p.sideOutcomes.pair === "lose"
-                        ? "Paire perdue"
-                        : PAIR_TIER_LABELS[p.sideOutcomes.pair]}
+                        ? tr("Paire perdue")
+                        : tr(PAIR_TIER_LABELS[p.sideOutcomes.pair])}
                     </span>
                   )}
                   {p.sideOutcomes.dealerBust !== "" && (
@@ -665,8 +644,7 @@ export default function Hud({
                       className={
                         p.sideOutcomes.dealerBust === "win" ? "text-emerald-400" : "text-red-400"
                       }
-                    >
-                      Bust croupier {p.sideOutcomes.dealerBust === "win" ? "gagné" : "perdu"}
+                    > {tr("Bust croupier")} {p.sideOutcomes.dealerBust === "win" ? tr("gagné") : tr("perdu")}
                     </span>
                   )}
                 </div>
@@ -700,16 +678,14 @@ export default function Hud({
                   {me.name}
                 </span>
                 {myTurn && (
-                  <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
-                    À vous
-                  </span>
+                  <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300"> {tr("À vous")} </span>
                 )}
               </div>
 
               <div className="round-stats flex-wrap">
-                <Balance title="Votre solde" amount={me.chips} refillAt={me.refillAt} />
+                <Balance title={tr("Votre solde")} amount={me.chips} refillAt={me.refillAt} />
                 {myTotalBet > 0 && (
-                  <Balance title={me.hands.length > 1 ? "Mises" : "Mise"} amount={myTotalBet} />
+                  <Balance title={me.hands.length > 1 ? tr("Mises") : tr("Mise")} amount={myTotalBet} />
                 )}
                 {me.hands.map((hand, index) => {
                   if (hand.cards.length === 0) return null;
@@ -733,14 +709,13 @@ export default function Hud({
             </div>
 
             {me.follow && snapshot.phase !== "betting" && snapshot.phase !== "settlement" && (
-              <div className="follow-live">↗ {formatChips(me.follow.amount)} ◉ sur {me.follow.name} · Main 1
-                {followedHand?.cards.map((card,i) => <b key={i}>{card.rank}</b>)}
+              <div className="follow-live">↗ {formatChips(me.follow.amount)} {tr("◉ sur")} {me.follow.name} {tr("· Main 1")} {followedHand?.cards.map((card,i) => <b key={i}>{card.rank}</b>)}
                 {followedHand && <strong>Total {handValue(followedHand.cards).total}</strong>}
               </div>
             )}
             {snapshot.phase === "betting" && (
               <>
-                <BetControls me={me} players={players} onBet={onBet} onFollow={onFollow} />
+                <BetControls me={me} players={players} minBet={snapshot.minBet??DEFAULT_CONFIG.minBet} onBet={onBet} onFollow={onFollow} />
                 <SideBetControls me={me} onSideBet={onSideBet} />
               </>
             )}
@@ -748,34 +723,28 @@ export default function Hud({
             {snapshot.phase === "playing" &&
               (myTurn ? (
                 <div className="turn-actions flex flex-wrap gap-2" data-pair={hasPair} data-ready={canSplit}>
-                  <ActionButton onClick={() => onAction("hit")} variant="amber">
-                    Tirer
-                  </ActionButton>
-                  <ActionButton onClick={() => onAction("stand")} variant="emerald">
-                    Rester
-                  </ActionButton>
+                  <ActionButton onClick={() => onAction("hit")} variant="amber"> {tr("Tirer")} </ActionButton>
+                  <ActionButton onClick={() => onAction("stand")} variant="emerald"> {tr("Rester")} </ActionButton>
                   <ActionButton
                     onClick={() => onAction("double")}
                     variant="violet"
                     disabled={!canDouble}
-                  >
-                    Doubler
-                  </ActionButton>
+                  > {tr("Doubler")} </ActionButton>
                   <ActionButton
                     onClick={() => onAction("split")}
                     variant="violet"
                     disabled={!canSplit}
                   >
-                    {hasPair ? <span className="split-offer">Split<small>{canSplit?"+ "+myActiveHand.bet+" ◉":"Manque "+(myActiveHand.bet-me.chips)+" ◉"}</small></span>:"Split"}
+                    {hasPair ? <span className="split-offer">Split<small>{canSplit?"+ "+myActiveHand.bet+" ◉":tr("Manque ")+(myActiveHand.bet-me.chips)+" ◉"}</small></span>:"Split"}
                   </ActionButton>
                 </div>
               ) : (
                 <p className="text-center text-sm text-neutral-400">
                   {me.sittingOut && !me.follow
-                    ? "Vous êtes hors de cette manche."
+                    ? tr("Vous êtes hors de cette manche.")
                     : activePlayer
-                      ? `Tour de ${activePlayer.name}${activePlayer.hands.length > 1 ? ` (main ${activePlayer.activeHand + 1})` : ""}…`
-                      : "Distribution…"}
+                      ? `${tr("Tour de")} ${activePlayer.name}${activePlayer.hands.length > 1 ? ` ${tr("(main")} ${activePlayer.activeHand + 1})` : ""}…`
+                      : tr("Distribution…")}
                 </p>
               ))}
 
@@ -790,32 +759,30 @@ export default function Hud({
                   <div className="flex items-center justify-center gap-3">
                     <strong className="text-lg">
                       {me.follow || me.sidePayout !== 0 || me.hands.length > 1
-                        ? "Bilan net"
-                        : RESULT_LABELS[me.result as PlayerResult]}
+                        ? tr("Bilan net")
+                        : tr(RESULT_LABELS[me.result as PlayerResult])}
                     </strong>
                     <strong className={`text-xl ${resultColor(me.result, net)}`}>
                       {net > 0 ? "+" : ""}
-                      {net} jetons
-                    </strong>
+                      {net} {tr("jetons")} </strong>
                   </div>
                   {me.hands.length > 1 && (
                     <div className="mt-1 flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs">
                       {me.hands.map((hand, index) => (
-                        <span key={index} className={resultColor(hand.result, hand.payout)}>
-                          Main {index + 1} · {hand.result ? RESULT_LABELS[hand.result] : "En attente"}
+                        <span key={index} className={resultColor(hand.result, hand.payout)}> {tr("Main")} {index + 1} · {hand.result ? tr(RESULT_LABELS[hand.result]) : tr("En attente")}
                           {hand.payout !== 0 && ` (${hand.payout > 0 ? "+" : ""}${hand.payout})`}
                         </span>
                       ))}
                     </div>
                   )}
                   {me.follow && <div className="text-xs text-amber-200">
-                    {me.follow.name} · M1 · {formatChips(me.follow.amount)} misés · {me.follow.payout > 0 ? "+" : ""}{me.follow.payout} net
-                    {!me.sittingOut && !me.sidePayout && <span> · Vos mains {me.payout > 0 ? "+" : ""}{me.payout}</span>}
+                    {me.follow.name} {tr("· M1 ·")} {formatChips(me.follow.amount)} {tr("misés ·")} {me.follow.payout > 0 ? "+" : ""}{me.follow.payout} net
+                    {!me.sittingOut && !me.sidePayout && <span> {tr("· Vos mains")} {me.payout > 0 ? "+" : ""}{me.payout}</span>}
                   </div>}
                   {me.sidePayout !== 0 && (
                     <div className="text-xs text-neutral-300">
-                      {me.hands.length > 1 ? "Mains" : "Main"} {me.payout > 0 ? "+" : ""}
-                      {me.payout} · Paris annexes {me.sidePayout > 0 ? "+" : ""}
+                      {me.hands.length > 1 ? tr("Mains") : tr("Main")} {me.payout > 0 ? "+" : ""}
+                      {me.payout} {tr("· Paris annexes")} {me.sidePayout > 0 ? "+" : ""}
                       {me.sidePayout}
                     </div>
                   )}
@@ -826,13 +793,13 @@ export default function Hud({
             {(snapshot.phase === "dealer" || (snapshot.phase === "settlement" && me.sittingOut && !me.follow)) && (
               <p className="text-center text-sm text-neutral-400">
                 {snapshot.phase === "dealer"
-                  ? "Le croupier révèle et tire…"
-                  : "Manche terminée — retour aux mises dans un instant."}
+                  ? tr("Le croupier révèle et tire…")
+                  : tr("Manche terminée — retour aux mises dans un instant.")}
               </p>
             )}
           </>
         ) : (
-          <p className="text-center text-sm text-neutral-400">Connexion à la table…</p>
+          <p className="text-center text-sm text-neutral-400">{tr("Connexion à la table…")}</p>
         )}
       </div>
     </div>

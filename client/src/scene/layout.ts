@@ -15,13 +15,15 @@ export interface SeatAnchor {
   position: [number, number, number];
 }
 
-/** 5 places autour de la table ; l'index 0 est côté caméra (joueur local). */
+/** 7 places autour de la table ; l'index 0 est côté caméra (joueur local). */
 export const SEAT_ANCHORS: SeatAnchor[] = [
   { position: [0, 0, 3.1] },
-  { position: [-2.9, 0, 1.4] },
-  { position: [-2.2, 0, -2.2] },
-  { position: [2.2, 0, -2.2] },
-  { position: [2.9, 0, 1.4] },
+  { position: [-2.5, 0, 2.45] },
+  { position: [-3.4, 0, -.05] },
+  { position: [-2.55, 0, -2.25] },
+  { position: [2.55, 0, -2.25] },
+  { position: [3.4, 0, -.05] },
+  { position: [2.5, 0, 2.45] },
 ];
 
 /** Le croupier se tient derrière la table, face aux joueurs. */
@@ -54,13 +56,11 @@ export function avatarTransform(seatIndex: number): {
 }
 
 // Zones du tapis vues depuis la caméra. Chaque paire reste dans sa zone,
-// y compris lorsque les cinq places sont occupées et que M2 est doublée.
+// y compris lorsque les sept places sont occupées et que M2 est doublée.
 const zones = [
-  [0, 2.03],
-  [-2.46, 0.38],
-  [-1.65, -1.48],
-  [1.65, -1.48],
-  [2.46, 0.38],
+  [0, 2.66],
+  [-2.25, 1.15], [-2.56, -.37], [-2.08, -1.90],
+  [2.08, -1.90], [2.56, -.37], [2.25, 1.15],
 ] as const;
 
 export function handLayout(seat: number, index: number, count: number, cards: number) {
@@ -68,13 +68,16 @@ export function handLayout(seat: number, index: number, count: number, cards: nu
   const split = count > 1;
   const [center, z] = zones[seat] ?? zones[0];
   const side = index === 0 ? -1 : 1;
-  const x = center + (split ? side * (local ? 0.92 : 0.65) : 0);
-  const scale = local ? (split ? 1.08 : 1.2) : split ? 0.74 : 0.94;
-  const span = local ? (split ? 0.89 : 1.56) : split ? 0.69 : 1.12;
+  const x = center + (split ? side * (local ? 0.92 : 0.57) : 0);
+  const scale = local ? (split ? 1.08 : 1.2) : split ? 0.65 : 0.81;
+  const span = local ? (split ? 0.89 : 1.56) : split ? 0.57 : 1.04;
   const gap = Math.min(0.35 * scale, span / Math.max(1, cards - 1));
-  const bet: [number, number, number] = local
+  // Avant la distribution, le panneau des mises recouvre le bord proche.
+  const bet: [number, number, number] = local && !split && cards === 0
+    ? [0, TABLE_Y + 0.02, 1.15]
+    : local
     ? [split ? side * 2.14 : -1.56, TABLE_Y + 0.02, z]
-    : [x, TABLE_Y + 0.02, z + (split ? 0.66 : 0.78)];
+    : [x, TABLE_Y + 0.02, z + (split ? 0.56 : 0.63)];
   const badge: [number, number, number] = [x, CARD_Y + 0.08, z - scale * 0.48 - (local ? 0.31 : 0.21)];
   return {
     x,
@@ -101,7 +104,7 @@ export function handLayout(seat: number, index: number, count: number, cards: nu
 export function assignSeats(playerIds: string[], selfId: string): Map<string, number> {
   const seats = new Map<string, number>();
   const others = playerIds.filter((id) => id !== selfId).sort();
-  const ordered = [selfId, ...others];
+  const ordered = playerIds.includes(selfId)?[selfId,...others]:others;
   ordered.forEach((id, index) => {
     if (index < SEAT_ANCHORS.length) seats.set(id, index);
   });
@@ -109,17 +112,17 @@ export function assignSeats(playerIds: string[], selfId: string): Map<string, nu
 }
 
 /** Aligne les piles sur le tapis, à l'écart de la deuxième main et du bord. */
-export function sharedBetLayout(seat: number, split: boolean, piles: number) {
-  const [x, y, z] = handLayout(seat, 0, split ? 2 : 1, 0).bet;
+export function sharedBetLayout(seat: number, split: boolean, piles: number, cards: number) {
+  const [x, y, z] = handLayout(seat, 0, split ? 2 : 1, cards).bet;
   const local = seat === 0;
   const gaps = Math.max(1, piles - 1);
   // Devant une main séparée, laisser une marge à la pile de M2.
   const spacing = local
-    ? Math.min(.61, (3.15 + x) / gaps)
-    : split ? Math.min(.47, 1.24 / gaps) : .5;
+    ? Math.min(.61, (2.94 + x) / gaps)
+    : Math.min(.46,(split?1.01:1.75)/gaps);
   const scale = Math.min(local ? 1 : .86, spacing / .55);
   const width = gaps * spacing;
   // La mise locale est à gauche des cartes. Les autres sont devant leur main.
-  const left = local ? x - width : Math.max(-3.64, x - width / 2);
+  const left = local && (cards || split) ? x - width : Math.max(-3.64, x - width / 2);
   return { left, y, z, spacing, scale, width };
 }

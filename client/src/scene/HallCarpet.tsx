@@ -1,13 +1,14 @@
 import { useEffect, useMemo } from "react";
 import * as T from "three";
-import { lounge, cabaret } from "@blackjack/shared";
+import { lounge, cabaret, tableStations, shopStation, chessStations, hallBounds } from "@blackjack/shared";
 
+const extent=2*(hallBounds.halfWidth+2);
 function weave() {
   const tile = document.createElement("canvas");
   tile.width = tile.height = 2048;
   const c = tile.getContext("2d")!;
   c.translate(1024, 1024);
-  c.scale(90, 90);
+  c.scale(tile.width/extent, tile.height/extent);
   const gold = "#ca9658";
   function line(points: number[][], color = gold, width = 0.024) {
     c.beginPath();
@@ -38,17 +39,19 @@ function weave() {
     for (const a of [-1, 1])
       for (const b of [-1, 1]) diamond(x + a * (w / 2 - 0.31), y + b * (h / 2 - 0.31), 0.103);
   }
-  rug(0, 1.8, 1.64, 14.4, "#541832");
-  for (let i = -5; i < 10; i++) diamond(0, i + 0.28, 0.08, "#93503b");
-  rug(0, -5.27, 5.25, 2.88, "#261b34");
+  rug(0, 1, 2.45, 22, "#541832");
+  for (let i = -9; i < 12; i++) diamond(0, i + 0.28, 0.08, "#93503b");
+  rug(shopStation.x, shopStation.z+.45, 5.25, 2.88, "#261b34");
+  for(const s of chessStations)rug(s.x,s.z,3.8,4.6,"#153435");
   rug(lounge.x + 0.97, lounge.z, 3.54, 6.6, "#381834");
   rug(cabaret.x - 1.08, cabaret.z, 3.14, 4.27, "#621636");
-  for (const s of [-1, 1]) {
+  for (const station of tableStations) {
+    if (station.number !== 1) continue;
     c.save();
-    c.translate(s * 3.6, 0);
+    c.translate(station.x, station.z);
     const shade = c.createRadialGradient(0, 0, 0.7, 0, 0, 2.64);
     shade.addColorStop(0, "#140e1d");
-    shade.addColorStop(1, s < 0 ? "#153a3b" : "#55192b");
+    shade.addColorStop(1, station.game === "blackjack" ? "#153a3b" : "#55192b");
     c.fillStyle = shade;
     for (const r of [2.64, 2.55, 2.24, 2.18]) {
       c.beginPath();
@@ -74,7 +77,7 @@ function weave() {
     c.restore();
   }
   // Rosace à l’entrée
-  c.translate(0, 4.35);
+  c.translate(0, 8.5);
   for (const r of [1.32, 1.23, 0.99]) {
     c.beginPath();
     c.arc(0, 0, r, 0, Math.PI * 2);
@@ -126,7 +129,7 @@ export default function HallCarpet() {
   useEffect(() => () => map.dispose(), [map]);
   return (
     <mesh position-y={0.012} rotation-x={-Math.PI / 2}>
-      <planeGeometry args={[2048 / 90, 2048 / 90]} />
+      <planeGeometry args={[extent, extent]} />
       <meshStandardMaterial map={map} roughness={0.96} alphaTest={0.5} />
     </mesh>
   );

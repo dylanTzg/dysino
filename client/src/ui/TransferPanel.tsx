@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { formatChips } from "../formatChips";
 import { useState, type FormEvent } from "react";
 import type { Visitor } from "@blackjack/shared";
@@ -34,18 +35,16 @@ export default function TransferPanel({ directId, onCancel, people, selfId, chip
 
   const direct = recipients.find(person => person.id === directId);
   if (directId && (!direct || direct.table)) {
-    return <p role="status">{direct ? "Ce joueur est à une table. Attends son retour." : "Ce joueur a quitté le salon."}</p>;
+    return <p role="status">{direct ? tr("Ce joueur est à une table. Attends son retour.") : tr("Ce joueur a quitté le salon.")}</p>;
   }
   return (
     <div className="transfer-panel">
       {direct ? (
-        !recipient && <button className="transfer-confirm" onClick={() => selectRecipient(direct.id)}>
-          Transférer des jetons
-        </button>
+        !recipient && <button className="transfer-confirm" onClick={() => selectRecipient(direct.id)}> {tr("Transférer des jetons")} </button>
       ) : recipients.length === 0 ? (
-        <p className="transfer-empty">Invite un ami dans le salon pour pouvoir lui envoyer des jetons.</p>
+        <p className="transfer-empty">{tr("Invite un ami dans le salon pour pouvoir lui envoyer des jetons.")}</p>
       ) : (
-        <div className="transfer-recipients" role="group" aria-label="Choisir le destinataire">
+        <div className="transfer-recipients" role="group" aria-label={tr("Choisir le destinataire")}>
           {recipients.map((person) => (
             <button
               type="button"
@@ -55,7 +54,7 @@ export default function TransferPanel({ directId, onCancel, people, selfId, chip
               onClick={() => selectRecipient(person.id)}
             >
               <span>{person.name}</span>
-              <small>{person.table || "Dans le salon"}</small>
+              <small>{person.table || tr("Dans le salon")}</small>
             </button>
           ))}
         </div>
@@ -63,7 +62,7 @@ export default function TransferPanel({ directId, onCancel, people, selfId, chip
 
       {recipient && (
         <form className="transfer-form" onSubmit={submit}>
-          <label htmlFor="transfer-amount">Montant pour {recipient.name}</label>
+          <label htmlFor="transfer-amount">{tr("Montant pour")} {recipient.name}</label>
           <input
             id="transfer-amount"
             type="number"
@@ -76,30 +75,26 @@ export default function TransferPanel({ directId, onCancel, people, selfId, chip
             aria-describedby={`transfer-help${!validAmount || value > chips ? " transfer-error" : ""}`}
             onChange={(event) => setAmount(event.target.value)}
           />
-          <div className="hall-presets" aria-label="Montants rapides">
+          <div className="hall-presets" aria-label={tr("Montants rapides")}>
             {[20, 50, 100].map((preset) => (
               <button type="button" key={preset} disabled={busy || preset > chips} onClick={() => setAmount(String(preset))}>
                 {preset}
               </button>
             ))}
           </div>
-          <p id="transfer-help" className="transfer-help">
-            Tu disposes de {formatChips(chips)} jetons fictifs.
-          </p>
+          <p id="transfer-help" className="transfer-help"> {tr("Tu disposes de")} {formatChips(chips)} {tr("jetons fictifs.")} </p>
           {(!validAmount || value > chips) && (
             <p id="transfer-error" className="transfer-error" role="alert">
               {!validAmount
-                ? "Saisis un montant entier supérieur à zéro."
-                : `Solde insuffisant. Tu peux envoyer au maximum ${formatChips(chips)} jetons.`}
+                ? tr("Saisis un montant entier supérieur à zéro.")
+                : `${tr("Solde insuffisant. Tu peux envoyer au maximum")} ${formatChips(chips)} ${tr("jetons")}.`}
             </p>
           )}
           <div className="transfer-actions">
             <button type="submit" className="transfer-confirm" disabled={!valid} aria-busy={busy}>
-              {busy ? "Transfert en cours…" : `Envoyer ${validAmount ? formatChips(value) : 0} jetons à ${recipient.name}`}
+              {busy ? tr("Transfert en cours…") : `${tr("Envoyer")} ${validAmount ? formatChips(value) : 0} ${tr("jetons à")} ${recipient.name}`}
             </button>
-            <button type="button" disabled={busy} onClick={onCancel ?? (() => setRecipientId(null))}>
-              Annuler
-            </button>
+            <button type="button" disabled={busy} onClick={onCancel ?? (() => setRecipientId(null))}> {tr("Annuler")} </button>
           </div>
         </form>
       )}

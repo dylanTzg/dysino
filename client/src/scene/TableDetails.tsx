@@ -1,3 +1,4 @@
+import { tr, useLanguage } from "../i18n";
 ﻿import { useMemo } from "react";
 import * as THREE from "three";
 import { RoundedBox } from "@react-three/drei";
@@ -45,6 +46,7 @@ function drawArcText(
 
 /** Dorure sérigraphiée sur le feutre, en laissant les zones de cartes libres. */
 function useFeltPrintTexture(): THREE.CanvasTexture {
+  const language = useLanguage();
   return useMemo(() => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 2048;
@@ -98,10 +100,10 @@ function useFeltPrintTexture(): THREE.CanvasTexture {
     const top = -Math.PI / 2;
     arc(231, 2, brass, top - 0.78, top + 0.78);
     arc(224, 1, gold, top - 0.78, top + 0.78);
-    drawArcText(ctx, "BLACKJACK PAIE 3:2", 0, 0, 264, top, "bold 25px Georgia, serif", cream);
+    drawArcText(ctx, tr("BLACKJACK PAIE 3:2"), 0, 0, 264, top, "bold 25px Georgia, serif", cream);
     drawArcText(
       ctx,
-      "LE CROUPIER RESTE SUR 17",
+      tr("LE CROUPIER RESTE SUR 17"),
       0,
       0,
       359,
@@ -148,7 +150,7 @@ function useFeltPrintTexture(): THREE.CanvasTexture {
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 8;
     return texture;
-  }, []);
+  }, [language]);
 }
 
 /** Détails de la table : tapis imprimé, plateau à jetons du croupier, cocktails, carte de coupe. */

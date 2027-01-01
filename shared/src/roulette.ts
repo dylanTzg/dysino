@@ -33,6 +33,7 @@ export interface RoulettePlayer {
   payout: number;
 }
 export interface RouletteSnapshot {
+  minBet?: number;
   phase: "betting" | "spinning" | "settlement";
   round: number;
   phaseEndsAt: number;
@@ -49,7 +50,7 @@ export function validWager(value: unknown): value is Wager {
   if (!value || typeof value !== "object") return false;
   const { spot, amount } = value as Wager;
   return (
-    Number.isSafeInteger(amount) && amount >= 5 &&
+    Number.isSafeInteger(amount) && amount >= 1 &&
     typeof spot === "string" &&
     (Object.hasOwn(outsideBets, spot) || /^(?:[0-9]|[12][0-9]|3[0-6])$/.test(spot))
   );

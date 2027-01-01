@@ -262,6 +262,7 @@
   min-width: 0;
 }
 .token {
+  container-type: inline-size;
   position: relative;
   display: grid;
   place-items: center;
@@ -301,6 +302,9 @@
   font-size: clamp(16px, 2.4vw, 21px);
   font-weight: 800;
   letter-spacing: -0.7px;
+}
+.chip-row .token span.four-digit {
+  font-size: clamp(9px, 26cqi, 18px);
 }
 .token:disabled {
   opacity: 0.55;

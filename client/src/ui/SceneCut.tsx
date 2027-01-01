@@ -1,3 +1,4 @@
+import {tr} from "../i18n";
 import { useEffect, useState } from "react";
 import { sfx } from "../net/sfx";
 import "./scene-cut.css";
@@ -27,7 +28,7 @@ export default function SceneCut({ place }: { place: keyof typeof places }) {
     <div className="cut-type">
       <i>{symbol}</i>
       <span>THE DYSINO <b>★</b> PARIS</span>
-      <strong>{title}</strong>
+      <strong>{tr(title)}</strong>
     </div>
     <div className="cut-flare" />
   </div>;

@@ -3,33 +3,18 @@ import * as THREE from "three";
 import gsap from "gsap";
 import Chip from "./Chip";
 
-import { chipValues } from "../chipValues";
-
-function breakdown(amount: number): { color: string; label: string }[] {
-  const chips: { color: string; label: string }[] = [];
-  let rest = amount;
-  for (const d of chipValues) {
-    while (rest >= d.value && chips.length < 8) {
-      chips.push({ color: d.color, label: String(d.value) });
-      rest -= d.value;
-    }
-  }
-  if (chips.length === 0 && amount > 0) {
-    const d = chipValues[chipValues.length - 1]!;
-    chips.push({ color: d.color, label: String(d.value) });
-  }
-  return chips;
-}
+import { breakdown } from "../chipValues";
 
 interface Props {
+  vip: boolean;
   amount: number;
   position: [number, number, number];
 }
 
 /** Pile de jetons représentant la mise, avec chute en rebond (GSAP). */
-export default function BetChips({ amount, position }: Props) {
+export default function BetChips({ amount, position, vip }: Props) {
   const group = useRef<THREE.Group>(null);
-  const chips = breakdown(amount);
+  const chips = breakdown(amount, vip);
   const count = chips.length;
   const previous = useRef<string[]>([]);
   useLayoutEffect(() => () => { previous.current = []; }, []);
@@ -57,7 +42,7 @@ export default function BetChips({ amount, position }: Props) {
         .to(chip.position,{y:y+.021,duration:.06,yoyo:true,repeat:1,ease:"sine.out"},at+.23);
     });
     return () => { tl.kill(); };
-  }, [amount]);
+  }, [amount, vip]);
 
   if (count === 0) return null;
 

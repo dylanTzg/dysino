@@ -1,10 +1,13 @@
-﻿{
+{
   "name": "the-dysino",
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "amis": "pnpm build && node amis.mjs",
-    "amis:cloudflare": "pnpm build && node amis.mjs --cloudflare",
+    "test:casino": "pnpm --filter @blackjack/server exec tsx ../client/check-casino.mjs",
+    "amis": "pnpm build && node deploy/windows/amis.mjs",
+    "amis:cloudflare": "pnpm build && node deploy/windows/amis.mjs --cloudflare",
+    "amis:freebox": "pnpm build && node deploy/windows/amis.mjs --freebox",
+    "amis:freebox:direct": "pnpm build && node deploy/windows/amis.mjs --freebox-direct",
     "dev": "pnpm -r --parallel run dev",
     "dev:client": "pnpm --filter @blackjack/client run dev",
     "dev:server": "pnpm --filter @blackjack/server run dev",

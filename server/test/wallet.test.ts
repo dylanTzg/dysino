@@ -94,3 +94,20 @@ describe("Jetons invités", () => {
     }
   });
 });
+
+it("crédite une main suivie après le passage à la roulette sans libérer la nouvelle table", () => {
+  const dir=mkdtempSync(join(tmpdir(),"dysino-follow-"));
+  try {
+    const store=new WalletStore(dir), key="b".repeat(64);
+    store.enter(key);
+    store.change(key,-30);
+    store.release(key);
+    store.enter(key);
+    store.change(key,-15);
+    expect(store.settleAway(key,60,30)).toMatchObject({chips:1015,wins:1});
+    expect(()=>store.enter(key)).toThrow();
+    expect(store.change(key,5).chips).toBe(1020);
+    store.release(key);
+    expect(new WalletStore(dir).read(key).chips).toBe(1020);
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+});

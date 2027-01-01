@@ -792,3 +792,26 @@
   .roulette .roulette-actions button {min-height:31px}
   .roulette .roulette-actions button:last-child {grid-column:span 2}
 }
+
+.roulette .roulette-players {max-height: 16vh; overflow-y:auto}
+.roulette .roulette-tools .bet-shortcuts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.roulette .roulette-tools .bet-shortcuts input {width:100%;font-size:16px}
+@media(min-width:901px){
+ .roulette .roulette-tools .bet-shortcuts {flex:0 0 174px}
+ .roulette .roulette-tools .chip-row {gap:9px}
+ .roulette .roulette-tools .bet-shortcuts button {padding-inline:4px}
+}
+.roulette .roulette-tools .token {container-type:inline-size}
+.roulette .roulette-tools .token span {font-size:clamp(10px,32cqi,19px)}
+@media(max-width:900px){
+ .roulette .roulette-tools .bet-shortcuts {grid-template-columns:repeat(4,minmax(0,1fr))}
+ .roulette .roulette-tools .bet-shortcuts button {padding:4px}
+ .roulette .roulette-tools .chip-row {gap:4px;justify-content:center}
+ .roulette .roulette-tools .token {min-width:0;width:min(11vw,50px)}
+}
+.roulette[data-vip=true] .phase-box,
+.roulette[data-vip=true] .wheel-title,
+.roulette[data-vip=true] .betting-table {
+  border-color: #c99a51;
+  background-color: #251638eb;
+}

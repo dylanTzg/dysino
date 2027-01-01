@@ -123,3 +123,36 @@
 
 .casino-hall .fame-toggle.broke{color:#ffb6c1;background:#280e22e6;border-radius:20px;border:1px solid #ffb6c188}
 @media(max-width:370px){.casino-hall .fame-toggle{font-size:10px;padding:8px 4px;right:55%}}
+
+.station-label[data-vip=true] {
+  border-color: #e4ad55;
+  background: #291539f5;
+  box-shadow: 0 0 16px #f4ba614a;
+  text-align: center;
+}
+.station-label[data-vip=true] small {
+  display: block;
+  font-size: .75em;
+  color: #ffe6bc;
+}
+.casino-hall .hall-nav nav button[data-vip=true] { color: #ffda8b }
+.casino-hall .hall-nav nav {
+  max-width: calc(100vw - 16px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.casino-hall .hall-nav nav button {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding-inline: clamp(7px, 1vw, 16px);
+}
+@media(max-width:900px) {
+  .casino-hall .hall-nav nav {
+    display: grid;
+    grid-template-columns: repeat(6,minmax(0,1fr));
+    width: min(96vw, 600px);
+  }
+  .casino-hall .hall-nav nav button { width: auto; padding: 4px 2px }
+  .casino-hall .hall-nav b { font-size: 15px; margin-bottom: 0 }
+  .casino-hall .hall-nav b svg { width: 20px; height: 20px }
+}

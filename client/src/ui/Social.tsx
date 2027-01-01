@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import type { Appearance } from "../scene/ReactionPortrait";
 import { lazy, Suspense, createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Room } from "@colyseus/sdk";
@@ -28,7 +29,7 @@ function Combo({ gesture, count }: { gesture: Emote; count: number }) {
   return (
     <div className="emote-combo" role="status">
       <span>
-        {gesture.icon} {comboTitles[gesture.id]} <b>×{count}</b>
+        {gesture.icon} {tr(comboTitles[gesture.id])} <b>×{count}</b>
       </span>
       {Array.from({ length: 16 }, (_, i) => (
         <i aria-hidden key={i} style={{ transform: "rotate(" + i * 22.5 + "deg)" }}>
@@ -145,11 +146,11 @@ export default function Social({
           {open && (
             <div className="emote-menu" role="group" aria-label="Expressions">
               <strong>Expressions</strong>
-              <span className="combo-tip">Même emote entre amis = combo !</span>
+              <span className="combo-tip">{tr("Même emote entre amis = combo !")}</span>
               {emotes.map((e, i) => (
                 <button key={e.id} disabled={cooldown} onClick={() => play(e)}>
                   <b>{e.icon}</b>
-                  {e.label}
+                  {tr(e.label)}
                   <small>{"1234567890-="[i]}</small>
                 </button>
               ))}

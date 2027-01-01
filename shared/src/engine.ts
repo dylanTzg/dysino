@@ -106,6 +106,7 @@ export class BlackjackEngine {
     rng: Rng,
     options: { shoe?: Card[] } = {},
   ) {
+    if(players.length>config.maxPlayers)throw Error("Table complète");
     this.config = config;
     this.rng = rng;
     this.players = players.map((p) => ({
@@ -408,7 +409,7 @@ export class BlackjackEngine {
     p.hands = [first, second];
     p.activeHand = 0;
     for (const current of p.hands) {
-      if (isBust(current.cards) || handValue(current.cards).total === 21) {
+      if (firstCard.rank==="A" || isBust(current.cards) || handValue(current.cards).total === 21) {
         current.stood = true;
       }
     }

@@ -64,16 +64,48 @@ export class WalletStore {
     this.active.set(key, balance);
     return balance;
   }
-  change(key: string, delta: number, now = Date.now()) {
+  change(key: string, delta: number, now = Date.now(), result:number|boolean=false) {
     const current = this.active.get(key);
     if (!current) throw new Error("Portefeuille fermé");
     const next = updateBalance(current, delta, now);
-    if (next.chips !== current.chips || next.refillAt !== current.refillAt) {
+    if(result!==false){
+      const net=result===true?delta:result;
+      const field=net>0?"wins":net<0?"losses":"draws";
+      next[field]=(next[field]??0)+1;
+    }
+    if (result!==false || next.chips !== current.chips || next.refillAt !== current.refillAt) {
       this.save(key,next);
       this.active.set(key,next);
     }
     return next;
   }
+  // La mise a déjà été prélevée. Ajouter uniquement le retour de l’ancienne
+  // manche au solde courant, sans libérer une autre table entre-temps.
+  settleAway(key:string, returned:number, net:number) {
+    if(!Number.isSafeInteger(returned)||returned<0)throw Error("Retour invalide");
+    const occupied=this.active.has(key);
+    if(!occupied)this.enter(key);
+    try{return this.change(key,returned,Date.now(),net)}
+    finally{if(!occupied)this.release(key)}
+  }
+  // Les deux portefeuilles restent verrouillés pendant la partie. Seul le
+  // résultat net est écrit, pour éviter de perdre les mises en cas de redémarrage.
+  settleChess(first:string, second:string, net:number) {
+    const a=this.active.get(first), b=this.active.get(second);
+    if(!a || !b || first===second) throw Error("Portefeuilles indisponibles");
+    const now=Date.now();
+    const nextA=updateBalance(a,net,now), nextB=updateBalance(b,-net,now);
+    for(const [balance,delta] of [[nextA,net],[nextB,-net]] as const){
+      const field=delta>0?"wins":delta<0?"losses":"draws";
+      balance[field]=(balance[field]??0)+1;
+    }
+    this.save(first,nextA);
+    try { this.save(second,nextB); }
+    catch(error){ this.save(first,a); throw error; }
+    this.active.set(first,nextA);
+    this.active.set(second,nextB);
+  }
+
   transfer(fromKey:string,toKey:string,amount:number,now=Date.now()) {
     if(fromKey===toKey)throw Error("Choisis un autre joueur.");
     if(!Number.isSafeInteger(amount)||amount<=0)throw Error("Montant invalide");
@@ -160,4 +192,4 @@ export class WalletStore {
     this.active.delete(key);
   }
 }
-export const wallets = new WalletStore(fileURLToPath(new URL("../../.wallets/", import.meta.url)));
+export const wallets = new WalletStore(process.env.DYSINO_WALLETS || fileURLToPath(new URL("../../.wallets/", import.meta.url)));

@@ -1,3 +1,4 @@
+import { useMemo, useEffect } from "react";
 import { chipTextures } from "./chipTextures";
 
 interface Props {
@@ -9,7 +10,13 @@ interface Props {
 
 /** Jeton de casino : tranche rayée + dessus à pastilles et valeur centrale. */
 export default function Chip({ color, label, position = [0, 0, 0], rotationY = 0 }: Props) {
-  const { top, side } = chipTextures(color, label);
+  const { top, side, reusable } = useMemo(() => chipTextures(color, label), [color, label]);
+  useEffect(() => () => {
+    if (!reusable) {
+      top.dispose();
+      side.dispose();
+    }
+  }, [top, side, reusable]);
   return (
     <mesh position={position} rotation-y={rotationY} castShadow receiveShadow>
       <cylinderGeometry args={[0.14, 0.14, 0.032, 32]} />

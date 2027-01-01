@@ -1,3 +1,4 @@
+import {hallBounds} from "@blackjack/shared";
 import { useMemo, useEffect } from "react";
 import { useThree } from "@react-three/fiber";
 import * as T from "three";
@@ -98,7 +99,7 @@ function glass(){
   return map;
 }
 
-const bays=14, step=Math.PI*2/bays, radius=15.99;
+const bays=22, step=Math.PI*2/bays, radius=hallBounds.radius-.01;
 export default function ParisRooftop(){
   const compact=useThree(s=>s.gl.capabilities.maxTextureSize<8192 || matchMedia("(pointer: coarse)").matches);
   const city=useMemo(()=>paris(compact),[compact]),pane=useMemo(glass,[]);

@@ -1,3 +1,4 @@
+import Collectible from "./Collectible";
 import {Expression,type Acting} from "./Expression";
 import {makeArm,animateGesture} from "./acting";
 import ProjectedLabel from "./ProjectedLabel";
@@ -6,7 +7,7 @@ import { useMemo, useRef, type Ref } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import {avatarColor, items, emotes,type Emote} from "@blackjack/shared";
+import {avatarColor, atelier, items, emotes,type Emote} from "@blackjack/shared";
 
 const ink = "#18182a",
   gold = "#ffc658",
@@ -18,6 +19,8 @@ const profiles = [
   { skin: "#f6b990", hair: "#d68b37", style: "bun" },
   { skin: "#c27b50", hair: "#2b2234", style: "cap" },
   { skin: "#f8c599", hair: "#943e28", style: "bob" },
+  { skin: "#8a5942", hair: "#19182c", style: "phones" },
+  { skin: "#d79565", hair: "#46334d", style: "bun" },
 ];
 function profileAt(seat: number) {
   const index = ((seat % profiles.length) + profiles.length) % profiles.length;
@@ -27,7 +30,8 @@ const host = { skin: "#f1ae7c", hair: "#282132", style: "dealer" };
 type Point = [number, number, number];
 
 // Les pièces rigides sont fusionnées séparément pour garder les articulations mobiles.
-function sculpt(seat: number | undefined, outfit?:string, walking=false) {
+function sculpt(seat: number | undefined, outfit?:string, walking=false, extra?:string) {
+  const collection=atelier.find(i=>i.type==="skin"&&i.id===outfit)?.collection;
   const dealer = seat === undefined;
   const { skin, hair, style } = seat === undefined ? host : profileAt(seat);
   const jacket = seat === undefined ? wine : items.find(i=>i.id===outfit)?.color??avatarColor(seat);
@@ -76,7 +80,7 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
   skull.computeVertexNormals();
   add(skull,skin,[0,0,0]);
   oval(hair, [0, 0.072, -0.084], [0.344, 0.33, 0.278]);
-  if(style !== "cap" || outfit) oval(hair, [0, 0.233, -0.005], [0.339, 0.18, 0.3]);
+  if(style !== "cap" || outfit || extra) oval(hair, [0, 0.233, -0.005], [0.339, 0.18, 0.3]);
   for (const s of [-1, 1]) {
     oval(skin, [s * 0.311, -0.046, 0], [0.065, 0.095, 0.064]);
     oval("#d2785e", [s * 0.343, -0.046, 0.041], [0.023, 0.051, 0.022]);
@@ -95,7 +99,7 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
       oval(hair,[s*(.225-a*.68),.217+a*.33,-.184-a*.28],[.09,.135,.064],s*(.43+a));
     }
   }
-  if (style === "curls"&&!outfit) {
+  if (style === "curls"&&!outfit&&!extra) {
     for (let i = 0; i < 12; i++) {
       const a = (i * Math.PI) / 6;
       oval(
@@ -108,7 +112,7 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
     for (const s of [-1, 1])
       add(new THREE.TorusGeometry(0.098, 0.014, 6, 24), gold, [s * 0.123, -0.01, 0.305]);
     link(gold, [-0.032, 0, 0.309], [0.032, 0, 0.309], 0.012);
-  } else if (style === "cap"&&!outfit) {
+  } else if (style === "cap"&&!outfit&&!extra) {
     oval(jacket, [0, 0.236, -0.025], [0.375, 0.22, 0.36]);
     oval(ink, [0, 0.162, 0.245], [0.34, 0.04, 0.274]);
     oval(ink, [0, 0.452, 0], [0.046, 0.025, 0.046]);
@@ -117,7 +121,7 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
     oval(hair, [-0.057, 0.267, 0.164], [0.293, 0.115, 0.159], 0.27);
     oval(hair, [0.21, 0.227, 0.137], [0.126, 0.092, 0.15], -0.57);
     if (dealer) oval("#564151", [-0.034, 0.323, 0.224], [0.202, 0.034, 0.061], 0.26);
-    if (style === "bun"&&!outfit) {
+    if (style === "bun"&&!outfit&&!extra) {
       oval(gold, [0, 0.344, -0.166], [0.159, 0.062, 0.157]);
       oval(hair, [0, 0.47, -0.188], [0.187, 0.176, 0.171]);
     }
@@ -125,7 +129,7 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
       oval(hair, [0, -0.085, -0.155], [0.359, 0.296, 0.236]);
       for (const s of [-1, 1]) oval(hair, [s * 0.301, -0.05, 0.055], [0.085, 0.276, 0.139], s * 0.09);
     }
-    if (style === "phones"&&!outfit) {
+    if (style === "phones"&&!outfit&&!extra) {
       add(new THREE.TorusGeometry(0.378, 0.038, 8, 32, Math.PI).scale(1, 1.14, 1), ink, [0, 0, 0]);
       for (const s of [-1, 1]) {
         oval(ink, [s * 0.35, 0, 0], [0.079, 0.157, 0.143]);
@@ -191,6 +195,68 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
         arc.push([n*.305+.032*Math.sin(angle*2+n),.079+height*.33*Math.cos(angle),-.086-height*.278*Math.sin(angle)]);
       }
       pipe(i%3?hair:highlight,arc,.006);
+    }
+  }
+  // Les accessoires suivent le pivot du visage, y compris pendant les emotes.
+  if(extra==="straw"){
+    const straw="#e1a140", flax="#ffdb88";
+    const profile=[[0,.56],[.19,.56],[.284,.534],[.338,.48],[.363,.32],[.39,.283],[.62,.242],[.655,.26],[.655,.228],[.39,.251],[0,.25]];
+    add(new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),48),straw,[0,0,0]);
+    for(let i=0;i<13;i++){
+      const brim=i<8;
+      const r=brim?.395+i*.036:.358-(i-8)*.005;
+      add(new THREE.TorusGeometry(r,.008,5,44).rotateX(Math.PI/2),i%2?flax:"#bd742f",[0,brim?.284-i*.005:.39+(i-8)*.022,0]);
+    }
+    link("#087e89",[0,.293,0],[0,.386,0],.379,.361);
+    for(let i=0;i<24;i++){
+      const a=i*Math.PI/12;
+      oval(flax,[.649*Math.cos(a),.253,.649*Math.sin(a)],[.016,.016,.016]);
+    }
+    oval(gold,[.12,.34,.344],[.061,.061,.022]);
+    oval(ruby,[.12,.34,.367],[.03,.03,.013]);
+  }else if(extra==="fox"){
+    for(const s of [-1,1]){
+      add(new THREE.ConeGeometry(.137,.32,5).rotateZ(-s*.27),ivory,[s*.231,.365,.095]);
+      add(new THREE.ConeGeometry(.084,.188,5).rotateZ(-s*.27),ruby,[s*.235,.373,.161]);
+      oval(ivory,[s*.143,.119,.28],[.192,.134,.075],s*.34);
+      oval(ink,[s*.143,.092,.35],[.098,.032,.014],s*.31);
+      oval(gold,[s*.134,.092,.365],[.022,.028,.009]);
+      for(let j=0;j<2;j++)box(ruby,[s*(.214+j*.028),.18+j*.03,.345],.08,.014,.017,s*.58);
+    }
+    add(new THREE.OctahedronGeometry(.066),ruby,[0,.204,.352]);
+  }else if(extra==="crescent"){
+    link("#28394f",[0,.208,0],[0,.301,0],.366,.365);
+    for(const s of [-1,1]){
+      for(let i=0;i<9;i++){
+        const point=(j:number):Point=>[s*.29*Math.sin(j*.24),.32+.259*(1-Math.cos(j*.24)),.317];
+        link(gold,point(i),point(i+1),.059-i*.006,.053-i*.006);
+      }
+    }
+    add(new THREE.OctahedronGeometry(.107).scale(.7,1,.6),"#2cf3ba",[0,.327,.38]);
+  }else if(extra==="glasses"){
+    for(const s of [-1,1]){
+      oval(gold,[s*.15,0,.32],[.153,.11,.029],s*.18);
+      oval("#9b196a",[s*.15,0,.337],[.136,.094,.024],s*.18);
+      box("#ff9de1",[s*.15,.038,.36],.116,.01,.006,.42);
+      link(gold,[s*.29,0,.316],[s*.361,0,0],.015);
+    }
+  }else if(extra==="beret"){
+    oval("#45113b",[0,.245,0],[.38,.092,.36]);
+    oval("#c12c66",[-.05,.34,0],[.432,.159,.372],.19);
+    oval(gold,[.072,.489,0],[.044,.039,.043]);
+    for(let i=0;i<4;i++)box(gold,[.139,.365,.325],.118,.023,.02,i*Math.PI/4);
+  }else if(extra==="flare"){
+    oval("#dc7923",[0,.268,0],[.369,.226,.34]);
+    for(let i=0;i<19;i++){
+      const a=i*2.4, r=i<12?.274:.145;
+      add(new THREE.ConeGeometry(.14,.44+(i%3)*.07,6).rotateZ(-r*3*Math.cos(a)).rotateX(r*3*Math.sin(a)),
+        i%3?gold:"#ff8d22",[r*Math.cos(a),i<12?.315:.483,r*Math.sin(a)]);
+    }
+  }else if(extra==="halo"){
+    for(const r of [.395,.472])add(new THREE.TorusGeometry(r,.014,8,42).rotateX(1.38),"#74faff",[0,.61,0]);
+    for(let i=0;i<7;i++){
+      const a=i*2*Math.PI/7;
+      add(new THREE.OctahedronGeometry(.047),i%2?gold:ivory,[.472*Math.cos(a),.61+.09*Math.sin(a),.464*Math.sin(a)]);
     }
   }
   const face = finish();
@@ -272,7 +338,7 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
       oval(ivory, [s * 0.06, 0.51, 0.299], [0.069, 0.168, 0.026], -s * 0.39);
       oval(ink, [s * 0.073, 0.607, 0.332], [0.071, 0.058, 0.042], s * 0.18);
       link(gold, [s * 0.185, 0.542, 0.25], [0, 0.296, 0.297], 0.009);
-    } else {
+    } else if(!collection) {
       link(ivory, [s * 0.14, 0.491, 0.289], [0, 0.315, 0.302], 0.021);
       link(ivory, [s * 0.137, 0.468, -0.289], [0, 0.33, -0.301], 0.021);
     }
@@ -341,6 +407,63 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
     add(new THREE.OctahedronGeometry(.098),ruby,[0,.497,.424]);
     for(let i=0;i<3;i++)oval(ink,[0,.158+i*.09,.284+i*.013],[.025,.025,.02]);
   }
+  if(collection){
+    const sash=outfit==="dojo"?"#252359":outfit==="tide"?"#ffbb58":outfit==="ember"?"#251326":ink;
+    link(sash,[0,.044,0],[0,.137,0],.272,.284);
+    link(gold,[0,.059,0],[0,.075,0],.28,.282);
+    box(gold,[0,.097,.285],.139,.083,.036);
+    box(jacket,[0,.097,.307],.081,.04,.019);
+    if(collection==="mist"||outfit==="dojo"){
+      // Les pans évasés dessinent la silhouette du haori dans le dos.
+      if(collection==="mist"){
+        const colors=outfit==="tide"?["#132441","#117b89","#48cabc"]:["#51132b","#e14c22","#ffb33a"];
+        for(let i=0;i<16;i++){
+          const a=1.36+i*(Math.PI*2-2.72)/15;
+          const point=(t:number):Point=>[(.31+t*.127)*Math.sin(a),.535-t*(.76+.06*(i%2)),(.32+t*.16)*Math.cos(a)-.022];
+          for(let j=0;j<4;j++)link(i===0||i===15?gold:colors[Math.min(2,Math.floor((j+i%2)*.62))],
+            point(j/4),point((j+1)/4),.053+j*.006,.06+j*.006);
+        }
+      }
+      for(const s of [-1,1]){
+        link(ink,[s*.18,.55,.245],[-s*.089,.188,.28],.057);
+        link(outfit==="dojo"?"#5445a3":ivory,[s*.175,.56,.27],[-s*.09,.182,.302],.035);
+        if(outfit==="dojo")box(sash,[s*.068,-.006,.29],.065,.231,.034,s*.48);
+        else for(let j=0;j<3;j++)box(j%2?gold:ivory,[s*.19,.22+.08*j,.22+.012*j],.04,.04,.026,.785);
+      }
+    }else if(collection==="sea"){
+      for(const s of [-1,1]){
+        pipe(ivory,[[s*.21,.579,.193],[s*.14,.47,.29],[s*.071,.155,.289]],.042);
+        for(let i=0;i<4;i++)oval(gold,[s*.053,.193+i*.079,.285+i*.012],[.02,.022,.021]);
+        for(let i=0;i<5;i++)link(gold,[s*.29,.49,-.18+i*.068],[s*.381,-.195,-.32+i*.058],.018);
+      }
+      if(outfit==="admiral")link(ivory,[0,.49,0],[0,.64,0],.316,.28);
+      else pipe("#132343",[[-.219,.56,.221],[.014,.327,.349],[.204,.15,.221]],.037);
+    }else if(collection==="velvet"){
+      link(jacket,[0,.51,0],[0,.689,0],.317,.266);
+      link(gold,[0,.674,0],[0,.69,0],.273,.273);
+      for(const s of [-1,1]){
+        const edge=outfit==="domino"?ivory:"#fb5ad5";
+        link(edge,[s*.22,.563,.231],[0,.224,.32],.065,.016);
+        for(let i=0;i<4;i++)box(gold,[s*.18,.2+.066*i,.228+i*.016],.036,.036,.027,.785);
+      }
+      for(let j=0;j<11;j++){
+        const a=j*.275;
+        add(new THREE.TorusGeometry(.031,.01,6,12).rotateY(j%2?.91:0),gold,
+          [.158*Math.cos(a),.512-.142*Math.sin(a),.323+.032*Math.sin(a)]);
+      }
+      if(outfit==="domino")for(let i=0;i<4;i++)box(gold,[0,.417,-.327],.298,.036,.022,i*.785);
+    }else{
+      for(let j=0;j<4;j++)oval(j%2?"#b9883e":gold,[0,.176+j*.066,0],[.294,.047,.31]);
+      for(const s of [-1,1]){
+        oval(ivory,[s*.125,.444,.187],[.196,.145,.164],s*.18);
+        link(ivory,[s*.202,.508,-.246],[s*.202,.527,.245],.08);
+      }
+      add(new THREE.OctahedronGeometry(.098),"#4aecef",[0,.4,.32]);
+    }
+  }
+  if(extra==="katana"||extra==="anchor"||extra==="chest"){
+    for(const s of [-1,1])pipe("#502519",[[s*.18,.424,-.311],[s*.219,.59,0],[s*.179,.42,.29],[s*.165,.119,.237]],.029);
+  }
   const chest = finish();
 
   function arm(s: number) {
@@ -353,6 +476,33 @@ function sculpt(seat: number | undefined, outfit?:string, walking=false) {
     if(track||navy||pilot||prince){
       const trim=pilot?neon:navy?ivory:prince?gold:black;
       for(const d of [-.035,.035])pipe(trim,[[s*.063,.11,d],[s*.143,-.116,.028+d],[s*.166,-.292,.059+d]],.016)
+    }
+    if(collection){
+      const edge=collection==="mist"?ivory:gold;
+      if(collection==="mist"){
+        const tide=outfit==="tide";
+        const tint=tide?"#41dcd8":"#ffad41";
+        for(let i=0;i<3;i++){
+          const x=s*(.015+.025*i), y=.054-.096*i;
+          if(tide){
+            for(let j=-1;j<2;j++)box(j===0?tint:"#123544",[x+j*.056,y,.119+i*.016],.053,.06,.021,.78);
+          }else{
+            for(let j=-1;j<2;j++)add(new THREE.ConeGeometry(.035,j===0?.146:.083,6).rotateZ(-j*.33),
+              j===0?tint:"#fd5d23",[x+j*.05,y,.116+i*.016]);
+          }
+        }
+      }
+      link(edge,[s*.045,-.221,.046],[s*.055,-.252,.051],.112,.109);
+      if(collection==="sea"||outfit==="cosmos"){
+        oval(outfit==="cosmos"?ivory:gold,[s*.046,.055,0],[.167,.092,.183]);
+        for(let j=0;j<6;j++){
+          const a=j*.48;
+          const x=s*(.05+.14*Math.sin(a)),z=.148*Math.cos(a);
+          link(gold,[x,.063,z],[x,-.057,z],.015);
+        }
+      }else if(collection==="velvet"){
+        for(let i=0;i<3;i++)box(gold,[s*(.128+i*.011),-.049-i*.054,.048],.028,.05,.05,.78);
+      }
     }
     const upper=finish();
     link(sleeve, elbow, cuff, 0.098, 0.077);
@@ -508,7 +658,7 @@ function Part({ geometry }: { geometry: THREE.BufferGeometry }) {
 
 export default function Character({ chess,portrait,outfit,extra,stride,drink,gesture,seat,profileSeat, leanRef, headRef, armRef, reaction }: CharacterProps) {
   const modelSeat = profileSeat ?? seat;
-  const model = useMemo(() => sculpt(modelSeat,outfit,!!stride), [modelSeat,outfit,stride]);
+  const model = useMemo(() => sculpt(modelSeat,outfit,!!stride,extra), [modelSeat,outfit,stride,extra]);
  const feet=useRef<Array<THREE.Group|null>>([]);
   const sway = useRef<THREE.Group>(null);
   const nod = useRef<THREE.Group>(null);
@@ -644,6 +794,7 @@ export default function Character({ chess,portrait,outfit,extra,stride,drink,ges
       <group ref={leanRef} position-y={model.hip}>
         <group ref={sway}>
           <Part geometry={model.chest} />
+          <Collectible id={extra} reduced={reduced}/>
           <group
             ref={headRef}
             position={[0, 0.975, 0.036]}

@@ -7,6 +7,7 @@
  * index 63 = h1. Les blancs jouent en premier (index croissant = vers le bas).
  */
 
+export const chessStakes = [5, 25, 50, 100, 250] as const;
 export type PieceType = "p" | "n" | "b" | "r" | "q" | "k";
 export type PieceColor = "w" | "b";
 export interface Piece {

@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useEffect, useMemo } from "react";
 import { RoundedBox } from "@react-three/drei";
 import { CanvasTexture, SRGBColorSpace } from "three";
@@ -36,7 +37,7 @@ function marquee() {
   }
   g.font = "bold 40px Georgia";
   g.fillStyle = "#ffde77";
-  g.fillText("★  COQ EN CASH  ★", 256, 442);
+  g.fillText(tr("★  COQ EN CASH  ★"), 256, 442);
   g.shadowBlur = 0;
   g.fillStyle = "#fff8bf";
   for (let i = 0; i < 14; i++) {

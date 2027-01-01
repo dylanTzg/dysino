@@ -9,10 +9,11 @@ interface Props {
   distanceFactor?: number;
   layer?: number;
   fit?: boolean;
+  local?:boolean;
 }
 
 // L'étiquette vit dans son propre conteneur, hors du rendu WebGL.
-export default function ProjectedLabel({ position, children, distanceFactor = 12, layer = 20, fit=false }: Props) {
+export default function ProjectedLabel({ position, children, distanceFactor = 12, layer = 20, fit=false, local=false }: Props) {
   const anchor = useRef<THREE.Group>(null);
   const label = useRef<{ element: HTMLDivElement; root: Root } | null>(null);
   const point = useRef(new THREE.Vector3());
@@ -23,6 +24,7 @@ export default function ProjectedLabel({ position, children, distanceFactor = 12
     // les étiquettes 3D (score du croupier, noms, mises) restent visibles
     // par-dessus les bandeaux d'animation (duel-fx) qui sinon les masqueraient.
     element.style.cssText = `position:fixed;top:0;left:0;pointer-events:none;z-index:${layer + 50};width:max-content`;
+    if(local)element.style.position="absolute";
     element.dataset.projected = "";
     const root = createRoot(element);
     label.current = { root, element };
@@ -32,14 +34,14 @@ export default function ProjectedLabel({ position, children, distanceFactor = 12
       // React doit terminer la mise à jour de la scène avant le démontage du DOM.
       queueMicrotask(() => root.unmount());
     };
-  }, [layer]);
+  }, [layer,local]);
   useLayoutEffect(() => {
     label.current?.root.render(children);
-  }, [children, layer]);
+  }, [children, layer,local]);
   useFrame(({ camera, gl, size }) => {
     if (!anchor.current || !label.current) return;
     const { element } = label.current;
-    parent.current = document.body;
+    parent.current = local ? gl.domElement.parentElement : document.body;
     if (parent.current && element.parentElement !== parent.current) parent.current.append(element);
     const v = anchor.current.getWorldPosition(point.current);
     const scale = THREE.MathUtils.clamp(distanceFactor / camera.position.distanceTo(v), 0.7, 1.35);

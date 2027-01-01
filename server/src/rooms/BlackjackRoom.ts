@@ -1,3 +1,4 @@
+import {authorizeSeat,admit,forget,privateRoom} from "../access";
 import {installEmotes} from "./emotes";
 import { wallets } from "../game/wallet";
 import { Room, type Client } from "colyseus";
@@ -6,6 +7,7 @@ import {
   BlackjackEngine,
   DEALER_BEAT_MS, DEALER_REVEAL_MS, handValue,
   DEFAULT_CONFIG,
+  VIP_BLACKJACK_MIN,
   type Card,
   type EngineHand,
   type GameConfig,
@@ -44,7 +46,9 @@ interface TimerHandle {
  *   temps le joueur absent est automatiquement servi à son tour.
  */
 export class BlackjackRoom extends Room<{ state: BlackjackState }> {
-  maxClients = DEFAULT_CONFIG.maxPlayers;
+  static onAuth = authorizeSeat;
+  maxMessagesPerSecond = 40;
+
 
   private config: GameConfig = DEFAULT_CONFIG;
   /** Joueurs présents à la table, avec leur solde persistant entre les manches. */
@@ -58,14 +62,19 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
   private engine: BlackjackEngine | null = null;
   /** Compteur de manches persistant (le moteur est recréé à chaque manche). */
   private roundCount = 0;
+  private settledRound = 0;
+  private shoe:BlackjackEngine["shoe"]=[];
   private timers: TimerHandle[] = [];
 
-  onCreate(){
+  onCreate(options:{internal?:string;number?:number}){
+    privateRoom(options);
+    if(options.number===2)this.config={...DEFAULT_CONFIG,minBet:VIP_BLACKJACK_MIN};
   installEmotes(this);
     this.clock.setInterval(() => this.refreshBalances(), 1000);
-    this.maxClients = this.config.maxPlayers;
+
 
     const state = new BlackjackState();
+    state.minBet = this.config.minBet;
     state.dealerCards = new ArraySchema<CardState>();
     state.players = new MapSchema<PlayerState>();
     state.phase = "betting";
@@ -97,13 +106,19 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
     return seat;
   }
 
-  onJoin(client: Client, options: { name?: string; wallet: string }) {
+  onJoin(client: Client, payload: {ticket?:string}) {
+    const options=admit(this.roomId,client,payload);
+    if(options.watch)return;
     const name = (options?.name ?? "Joueur").trim().slice(0, 20) || "Joueur";
     const existing = this.roster.get(client.sessionId);
     if (existing) {
       existing.connected = true;
       existing.name = name;
     } else {
+      if(this.roster.size>=this.config.maxPlayers){
+        forget(client);
+        throw Error("Table complète. Choisis l’autre table ou regarde la partie.");
+      }
       const seat = this.nextSeat();
       const balance = wallets.enter(options.wallet);
       this.roster.set(client.sessionId, {
@@ -157,15 +172,15 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
 
   /** Départ effectif (volontaire, ou timeout de reconnexion écoulé). */
   onLeave(client: Client, _code?: number) {
+    forget(client);
     const leaving = this.roster.get(client.sessionId);
     if (!leaving) return;
     const current = this.engine?.players.find(p => p.id === leaving.id);
+    if(current?.bet && !current.follow && this.engine?.phase!=="settlement")wallets.change(leaving.wallet,0,Date.now(),-1);
     if (current?.follow && this.engine?.phase !== "settlement") {
-      // Conserver le portefeuille jusqu'au règlement même après un départ volontaire.
       this.pendingDepartures.set(leaving.id, leaving);
-    } else {
-      wallets.release(leaving.wallet);
     }
+    wallets.release(leaving.wallet);
     if (!this.engine) this.cancelFollowers(leaving.id);
     this.roster.delete(client.sessionId);
     this.bets.delete(client.sessionId);
@@ -352,7 +367,7 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
     }
 
     this.roundCount += 1;
-    this.engine = new BlackjackEngine(this.config, participants, cryptoRng);
+    this.engine = new BlackjackEngine(this.config, participants, cryptoRng,{shoe:this.shoe});
     const follows = new Map<string, { target: string; amount: number }>();
     for (const entry of this.roster.values()) {
       if (entry.connected && entry.follow && validBets.has(entry.follow.target)) {
@@ -360,6 +375,7 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
       }
     }
     this.engine.startRound(validBets, validSideBets, follows);
+    this.shoe=this.engine.shoe;
     this.bets.clear();
     this.sideBets.clear();
     this.progress();
@@ -648,7 +664,7 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
     const now = Date.now();
     let changed = false;
     for (const entry of this.roster.values()) {
-      if (!entry.refillAt || entry.refillAt > now) continue;
+      if ((!entry.refillAt || entry.refillAt > now) && wallets.read(entry.wallet,now).chips===entry.chips) continue;
       Object.assign(entry, wallets.change(entry.wallet, 0, now));
       const player = this.engine?.players.find((p) => p.id === entry.id);
       if (player) player.chips = entry.chips;
@@ -670,16 +686,20 @@ export class BlackjackRoom extends Room<{ state: BlackjackState }> {
   /** Recopie les soldes du moteur dans le roster (persistance entre manches). */
   private persistChips() {
     if (!this.engine) return;
+    const settled=this.engine.phase==="settlement" && this.settledRound!==this.roundCount;
+    if(settled)this.settledRound=this.roundCount;
     for (const p of this.engine.players) {
       const departed = this.engine.phase === "settlement" && this.pendingDepartures.get(p.id);
-      const entry = this.roster.get(p.id) ?? departed;
-      if (entry) {
-        Object.assign(entry, wallets.change(entry.wallet, p.chips - entry.chips));
-        p.chips = entry.chips;
-        if (departed) {
-          this.pendingDepartures.delete(p.id);
-          wallets.release(entry.wallet);
-        }
+      const net=p.payout+p.sidePayout+(p.follow?.payout??0);
+      if(departed){
+        wallets.settleAway(departed.wallet,p.chips-departed.chips,net);
+        this.pendingDepartures.delete(p.id);
+        continue;
+      }
+      const entry=this.roster.get(p.id);
+      if(entry){
+        Object.assign(entry,wallets.change(entry.wallet,p.chips-entry.chips,Date.now(),settled&&(p.bet>0||!!p.follow)?net:false));
+        p.chips=entry.chips;
       }
     }
   }

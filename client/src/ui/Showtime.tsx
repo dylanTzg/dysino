@@ -1,3 +1,4 @@
+import { tr, useLanguage, setLanguage } from "../i18n";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   DEFAULT_MUSIC_VOLUME,
@@ -20,8 +21,8 @@ export function SoundButton() {
     <button
       className="sound-button"
       type="button"
-      aria-label={off ? "Activer les sons" : "Couper les sons"}
-      title={off ? "Activer les sons" : "Couper les sons"}
+      aria-label={off ? tr("Activer les sons") : tr("Couper les sons")}
+      title={off ? tr("Activer les sons") : tr("Couper les sons")}
       onClick={() => mute(!off)}
     >
       <svg
@@ -42,6 +43,7 @@ export function SoundButton() {
 
 /** Contrôle commun à l'accueil, au salon et aux tables. */
 export function MusicControls() {
+  const language = useLanguage();
   const state = useAudioState();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -78,12 +80,18 @@ export function MusicControls() {
 
   return (
     <div className="music-controls" ref={root}>
+      <button type="button" className="language-toggle"
+        title={language === "fr" ? "English" : "Français"}
+        aria-label={language === "fr" ? "Switch to English" : "Passer en français"}
+        onClick={() => setLanguage(language === "fr" ? "en" : "fr")}>
+        {language === "fr" ? "EN" : "FR"}
+      </button>
       <button
         type="button"
         className="music-toggle"
-        aria-label={enabled ? "Couper la musique" : "Activer la musique"}
+        aria-label={enabled ? tr("Couper la musique") : tr("Activer la musique")}
         aria-pressed={enabled}
-        title={enabled ? "Couper la musique" : "Activer la musique"}
+        title={enabled ? tr("Couper la musique") : tr("Activer la musique")}
         onClick={toggleMusic}
       >
         <svg
@@ -104,9 +112,9 @@ export function MusicControls() {
       <button
         type="button"
         className="music-settings"
-        aria-label={open ? "Fermer les réglages audio" : "Ouvrir les réglages audio"}
+        aria-label={open ? tr("Fermer les réglages audio") : tr("Ouvrir les réglages audio")}
         aria-expanded={open}
-        title="Réglages audio"
+        title={tr("Réglages audio")}
         onClick={() => setOpen((value) => !value)}
       >
         <svg
@@ -121,11 +129,10 @@ export function MusicControls() {
         </svg>
       </button>
       {open && (
-        <div className="audio-panel" role="group" aria-label="Réglages audio">
-          <strong>Ambiance sonore</strong>
+        <div className="audio-panel" role="group" aria-label={tr("Réglages audio")}>
+          <strong>{tr("Ambiance sonore")}</strong>
           <label>
-            <span>
-              Musique <output>{Math.round(state.musicVolume * 100)} %</output>
+            <span> {tr("Musique")} <output>{Math.round(state.musicVolume * 100)} %</output>
             </span>
             <input
               type="range"
@@ -133,13 +140,12 @@ export function MusicControls() {
               max="1"
               step="0.05"
               value={state.musicVolume}
-              aria-label="Volume de la musique"
+              aria-label={tr("Volume de la musique")}
               onChange={(event) => setMusicVolume(Number(event.target.value))}
             />
           </label>
           <label>
-            <span>
-              Effets <output>{Math.round(state.sfxVolume * 100)} %</output>
+            <span> {tr("Effets")} <output>{Math.round(state.sfxVolume * 100)} %</output>
             </span>
             <input
               type="range"
@@ -147,19 +153,19 @@ export function MusicControls() {
               max="1"
               step="0.05"
               value={state.sfxVolume}
-              aria-label="Volume des effets sonores"
+              aria-label={tr("Volume des effets sonores")}
               onChange={(event) => setSfxVolume(Number(event.target.value))}
             />
           </label>
           <button type="button" className="audio-master" onClick={() => mute(!state.muted)}>
-            {state.muted ? "Réactiver tous les sons" : "Couper tous les sons"}
+            {state.muted ? tr("Réactiver tous les sons") : tr("Couper tous les sons")}
           </button>
           <small>
             {state.muted
-              ? "Tous les sons sont coupés"
+              ? tr("Tous les sons sont coupés")
               : state.musicEnabled
-                ? "Nappes et rythmes générés en direct"
-                : "Musique en pause"}
+                ? tr("Nappes et rythmes générés en direct")
+                : tr("Musique en pause")}
           </small>
         </div>
       )}
@@ -181,7 +187,7 @@ export function ReactionLine({ net, round }: { net: number; round: number }) {
   const mood = net > 0 ? "win" : net < 0 ? "loss" : "push";
   return (
     <div className="reaction-line" data-mood={mood}>
-      <span aria-hidden="true">{net > 0 ? "★" : net < 0 ? "☂" : "≈"}</span> {jokes[mood][round % 3]}
+      <span aria-hidden="true">{net > 0 ? "★" : net < 0 ? "☂" : "≈"}</span> {tr(jokes[mood][round % 3]!)}
     </div>
   );
 }

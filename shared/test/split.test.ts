@@ -35,6 +35,15 @@ function finishRound(engine: BlackjackEngine): void {
 }
 
 describe("BlackjackEngine - split", () => {
+  it("limite les as séparés à une seule carte par main et paie 21 à égalité de mise",()=>{
+    const engine=makeEngine([c("A"),c("10"),c("A"),c("7"),c("K"),c("3")]);
+    engine.startRound(new Map([["p1",100]]));
+    engine.split("p1");
+    expect(engine.phase).toBe("dealer");
+    expect(engine.players[0]!.hands!.every(h=>h.stood&&h.cards.length===2)).toBe(true);
+    engine.dealerStep();
+    expect(engine.players[0]!.hands!.map(h=>h.payout)).toEqual([100,-100]);
+  });
   it("crée deux mains, débite la seconde mise et distribue une carte à chacune", () => {
     const engine = makeEngine([
       c("8"),

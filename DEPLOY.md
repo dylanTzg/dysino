@@ -2,7 +2,7 @@
 
 > **Option sans carte bancaire** : pour jouer sans rien payer ni donner de carte,
 > utilisez le tunnel Cloudflare depuis votre PC — voir « Inviter des amis depuis
-> chez eux » dans le README (`Jouer entre amis - Cloudflare.cmd`). Ce guide-ci
+> chez eux » dans le README (`pnpm amis:cloudflare`). Ce guide-ci
 > décrit l'étape suivante : un serveur allumé 24/7 sur une VM gratuite, qui
 > demande une carte bancaire chez Oracle (vérification d'identité, sans
 > prélèvement sur l'offre Always Free).
@@ -21,7 +21,7 @@ VM Oracle Cloud Always Free (Ubuntu 24.04, gratuite à vie)
         └── Serveur Colyseus (port local 2567) :
             ├── sert le client 3D compilé (client/dist)
             ├── WebSocket du jeu (blackjack, roulette, hall)
-            ├── API /balance (soldes)
+            ├── API /api (comptes et sessions)
             └── sonden /health
 ```
 
@@ -111,9 +111,9 @@ redémarre le serveur. **Les soldes des joueurs ne sont pas touchés.**
 
 ## Soldes et sauvegardes
 
-- Les soldes sont dans `~/dysino/server/.wallets/` (un fichier JSON par joueur,
+- Les soldes sont dans `~/dysino/server/.wallets/` (un fichier JSON par compte et le dossier accounts de PostgreSQL,
   ignoré par Git). Ce répertoire survit aux mises à jour et aux redémarrages.
-- Sauvegarde régulière conseillée, depuis ton PC :
+- Arrête le serveur avant de copier le dossier entier depuis ton PC. Redémarre-le après la copie.
 
 ```bash
 scp -i /chemin/vers/ssh-key-xxx.key -r ubuntu@ADRESSE_IP:~/dysino/server/.wallets ./sauvegarde-wallets

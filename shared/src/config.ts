@@ -48,8 +48,8 @@ export interface GameConfig {
 }
 
 export const DEFAULT_CONFIG: GameConfig = {
-  maxPlayers: 5,
-  decks: 6,
+  maxPlayers: 7,
+  decks: 8,
   reshuffleThreshold: 0.25,
   startingChips: 1_000,
   minBet: 5,

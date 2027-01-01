@@ -90,6 +90,7 @@ export function setSfxVolume(value: number): void {
 let ctx: AudioContext | null = null;
 let sfxBus: GainNode | null = null;
 let musicBus: GainNode | null = null;
+let musicDuck: GainNode | null = null;
 
 function context(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -107,18 +108,20 @@ function context(): AudioContext | null {
     }
     const effects = ac.createGain();
     const music = ac.createGain();
+    const duck = ac.createGain();
     const master = ac.createDynamicsCompressor();
-    master.threshold.value = -16;
-    master.knee.value = 20;
-    master.ratio.value = 4;
-    master.attack.value = 0.003;
-    master.release.value = 0.25;
+    master.threshold.value = -8;
+    master.knee.value = 10;
+    master.ratio.value = 3;
+    master.attack.value = 0.005;
+    master.release.value = 0.15;
     effects.connect(master);
-    music.connect(master);
+    music.connect(duck).connect(master);
     master.connect(ac.destination);
     ctx = ac;
     sfxBus = effects;
     musicBus = music;
+    musicDuck = duck;
     applyMix();
   }
   return ctx;
@@ -129,7 +132,7 @@ function applyMix(): void {
   const now = ctx.currentTime;
   sfxBus?.gain.setTargetAtTime(state.muted ? 0 : state.sfxVolume, now, 0.025);
   musicBus?.gain.setTargetAtTime(
-    state.muted || !state.musicEnabled ? 0 : state.musicVolume,
+    state.muted || !state.musicEnabled ? 0 : state.musicVolume * 0.8,
     now,
     0.08,
   );
@@ -159,12 +162,13 @@ interface ToneOptions {
   gain?: number;
   delay?: number;
   slideTo?: number;
+  attack?: number;
 }
 
 function tone(freq: number, duration: number, options: ToneOptions = {}): void {
   const ac = audio();
   if (!ac || !sfxBus) return;
-  const { type = "sine", gain = 0.05, delay = 0, slideTo } = options;
+  const { type = "sine", gain = 0.05, delay = 0, slideTo, attack = 0.004 } = options;
   const t0 = ac.currentTime + delay;
   const osc = ac.createOscillator();
   const amp = ac.createGain();
@@ -172,7 +176,7 @@ function tone(freq: number, duration: number, options: ToneOptions = {}): void {
   osc.frequency.setValueAtTime(freq, t0);
   if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + duration);
   amp.gain.setValueAtTime(0.0001, t0);
-  amp.gain.exponentialRampToValueAtTime(gain, t0 + 0.012);
+  amp.gain.exponentialRampToValueAtTime(gain, t0 + attack);
   amp.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
   osc.connect(amp);
   amp.connect(sfxBus);
@@ -180,27 +184,41 @@ function tone(freq: number, duration: number, options: ToneOptions = {}): void {
   osc.stop(t0 + duration + 0.05);
 }
 
-function noise(duration: number, gain = 0.04, delay = 0, highpass = 1800): void {
+let noiseBuffer: AudioBuffer | undefined;
+
+function noise(duration: number, gain = 0.04, delay = 0, frequency = 1800): void {
   const ac = audio();
   if (!ac || !sfxBus) return;
   const t0 = ac.currentTime + delay;
-  const length = Math.max(1, Math.floor(ac.sampleRate * duration));
-  const buffer = ac.createBuffer(1, length, ac.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < length; i++) {
-    data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+  if (!noiseBuffer) {
+    noiseBuffer = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   }
   const src = ac.createBufferSource();
-  src.buffer = buffer;
+  src.buffer = noiseBuffer;
   const filter = ac.createBiquadFilter();
-  filter.type = "highpass";
-  filter.frequency.value = highpass;
+  filter.type = "bandpass";
+  filter.frequency.value = frequency;
+  filter.Q.value = 0.75;
   const amp = ac.createGain();
-  amp.gain.value = gain;
+  amp.gain.setValueAtTime(0.0001, t0);
+  amp.gain.exponentialRampToValueAtTime(gain, t0 + 0.002);
+  amp.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
   src.connect(filter);
   filter.connect(amp);
   amp.connect(sfxBus);
-  src.start(t0);
+  src.start(t0, Math.random() * (1 - duration), duration);
+}
+
+function duckMusic(depth: number, duration: number): void {
+  const ac = audio();
+  if (!ac || !musicDuck) return;
+  const now = ac.currentTime;
+  const gain = musicDuck.gain;
+  gain.cancelScheduledValues(now);
+  gain.setTargetAtTime(1 - depth * state.sfxVolume, now, 0.018);
+  gain.setTargetAtTime(1, now + duration, 0.12);
 }
 
 interface MusicProfile {
@@ -263,11 +281,11 @@ const profiles: Record<MusicScene, MusicProfile> = {
     bpm: 118,
     chords: [[52, 59, 64, 67], [48, 55, 60, 64], [50, 57, 62, 65], [55, 62, 67, 71]],
     padWave: "triangle",
-    arpWave: "square",
+    arpWave: "triangle",
     bassWave: "triangle",
     cutoff: 1800,
     padLevel: 0.12,
-    arpLevel: 0.05,
+    arpLevel: 0.032,
     bassLevel: 0.075,
     noiseLevel: 0.009,
     arpEvery: 1,
@@ -361,6 +379,7 @@ function schedule(): void {
           profile.cutoff,
           0.45,
           0.8,
+          (chord.indexOf(note) - (chord.length - 1) / 2) * 0.22,
         );
       }
       musicNoise(nextStepTime, stepDuration * 8, profile.noiseLevel * energy, profile.cutoff / 2);
@@ -384,13 +403,14 @@ function schedule(): void {
       const note = chord[pattern[stepInChord]! % chord.length]! + 12;
       musicTone(
         midi(note),
-        nextStepTime,
+        nextStepTime + (stepInChord % 2 ? stepDuration * 0.15 : 0),
         stepDuration * 0.82,
-        profile.arpLevel * energy,
+        profile.arpLevel * energy * (stepInChord % 4 === 0 ? 1 : 0.62),
         profile.arpWave,
         profile.cutoff * 1.5,
         0.015,
         0.12,
+        stepInChord < 4 ? -0.22 : 0.22,
       );
     }
 
@@ -409,6 +429,7 @@ function musicTone(
   cutoff: number,
   attack: number,
   release: number,
+  pan = 0,
 ): void {
   const ac = ctx;
   if (!ac || !musicBus) return;
@@ -429,12 +450,19 @@ function musicTone(
   amp.gain.exponentialRampToValueAtTime(0.0001, end);
   osc.connect(filter);
   filter.connect(amp);
-  amp.connect(musicBus);
+  const stereo = pan && typeof ac.createStereoPanner === "function" ? ac.createStereoPanner() : null;
+  if (stereo) {
+    stereo.pan.value = pan;
+    amp.connect(stereo).connect(musicBus);
+  } else {
+    amp.connect(musicBus);
+  }
   voices.add(osc);
   osc.onended = () => {
     osc.disconnect();
     filter.disconnect();
     amp.disconnect();
+    stereo?.disconnect();
     voices.delete(osc);
   };
   osc.start(start);
@@ -479,36 +507,54 @@ export const sfx = {
     noise(.38,.022,.68,620);
   },
   impact: () => {
-    noise(0.13, 0.036, 0, 750);
-    tone(180, 0.16, { type:"triangle", gain:0.042, slideTo:54, delay:0.085 });
-    tone(98, 0.24, { gain:0.073, slideTo:34, delay:0.14 });
+    duckMusic(0.45, 0.18);
+    noise(0.09, 0.19, 0, 930);
+    tone(190, 0.1, { type: "triangle", gain: 0.19, slideTo: 65 });
+    tone(92, 0.22, { gain: 0.27, slideTo: 39, delay: 0.012 });
   },
   tick: () => {
     noise(0.035, 0.045, 0, 1100);
     tone(680, 0.046, { gain: 0.017, slideTo: 340 });
   },
   thump: () => {
-    tone(95, 0.18, { gain: 0.08, slideTo: 43 });
-    tone(80, 0.12, { gain: 0.05, delay: 0.18, slideTo: 38 });
+    noise(0.04, 0.085, 0, 1150);
+    tone(123, 0.15, { type: "triangle", gain: 0.13, slideTo: 45 });
+    tone(72, 0.14, { gain: 0.15, slideTo: 39 });
   },
-  card: () => noise(0.09, 0.05, 0, 1500),
+  card: (delay = 0) => {
+    noise(0.08, 0.15, delay, 2800);
+    noise(0.028, 0.11, delay + 0.035, 680);
+  },
   flip: () => {
-    noise(0.06, 0.05, 0, 1100);
-    tone(320, 0.09, { type: "triangle", gain: 0.03, slideTo: 170 });
+    noise(0.11, 0.17, 0, 1850);
+    tone(350, 0.085, { type: "triangle", gain: 0.07, slideTo: 180, delay: 0.035 });
   },
   chip: () => {
-    tone(1250, 0.05, { type: "square", gain: 0.018 });
-    tone(1680, 0.06, { type: "square", gain: 0.014, delay: 0.035 });
+    noise(0.042, 0.17, 0, 2400);
+    tone(760, 0.065, { type: "triangle", gain: 0.12, slideTo: 540 });
+    tone(1520, 0.052, { type: "triangle", gain: 0.065, delay: 0.027 });
+  },
+  rouletteContact: (strength: number) => {
+    noise(0.036, 0.18 * strength, 0, 2850);
+    tone(1460 * (0.77 + strength * 0.23), 0.054, {
+      type: "triangle",
+      gain: 0.095 * strength,
+      slideTo: 980,
+    });
   },
   win: () => {
+    duckMusic(0.52, 0.55);
+    tone(104, 0.18, { gain: 0.2, slideTo: 67 });
     [523, 659, 784, 1047, 1318].forEach((f, i) =>
-      tone(f, 0.28, { type: "triangle", gain: 0.05, delay: i * 0.085 }),
+      tone(f, 0.3, { type: "triangle", gain: 0.12 - 0.01 * i, delay: i * 0.07 }),
     );
     tone(261, 0.65, { type: "sine", gain: 0.035, delay: 0.05 });
   },
   lose: () => {
-    tone(220, 0.42, { type: "sawtooth", gain: 0.028, slideTo: 110 });
-    tone(164, 0.5, { type: "triangle", gain: 0.025, delay: 0.12, slideTo: 82 });
+    duckMusic(0.24, 0.24);
+    noise(0.07, 0.085, 0, 560);
+    tone(165, 0.32, { type: "triangle", gain: 0.16, slideTo: 71 });
+    tone(110, 0.35, { gain: 0.11, delay: 0.08, slideTo: 54 });
   },
   push: () => {
     tone(440, 0.12, { gain: 0.035 });

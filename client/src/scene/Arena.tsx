@@ -147,7 +147,7 @@ function wood(game: string) {
 }
 function Label({ text, y = 1 }: { text: string; y?: number }) {
   return (
-    <ProjectedLabel position={[0, y, 0]} distanceFactor={17}>
+    <ProjectedLabel local position={[0, y, 0]} distanceFactor={17}>
       <span className="arc-icon">{text}</span>
     </ProjectedLabel>
   );
@@ -244,7 +244,7 @@ function Pawn({ p, s, me }: { p: Runner; s: PartyState; me: boolean }) {
         )}
         {racing && <WC />}
         <group position-y={racing ? 0.16 : 0} scale={racing ? 0.64 : 0.78}>
-          <Character
+          <Character portrait
             seat={p.seat}
             stride={sat || racing ? undefined : stride}
             outfit={p.skin}
@@ -257,7 +257,7 @@ function Pawn({ p, s, me }: { p: Runner; s: PartyState; me: boolean }) {
         </group>
       </group>
       {!p.out && !p.heldBy && (
-        <ProjectedLabel
+        <ProjectedLabel local
           position={[
             0,
             (s.carrier === p.id || (s.game === "fight" && p.carry >= 0) ? 2.9 : 2.1) + p.y,
@@ -265,9 +265,9 @@ function Pawn({ p, s, me }: { p: Runner; s: PartyState; me: boolean }) {
           ]}
           distanceFactor={18}
         >
-          <span className="arc-tag" style={{ borderColor: color }}>
+          <span className="arc-tag" data-me={me} style={{ borderColor: color }}>
             {crown}
-            {me ? "TOI" : p.name}
+            {me ? "TOI" : p.name}{racing?" · "+p.score+"/8":s.game==="bird"?" · "+Math.floor(p.score)+"s":""}
           </span>
         </ProjectedLabel>
       )}
@@ -309,8 +309,8 @@ function Stage({ s, id }: { s: PartyState; id: string }) {
   const { size, camera } = useThree();
   useEffect(() => {
     camera.position.set(0, 15, 10);
-    camera.lookAt(0, 0.35, 0);
-    camera.zoom = Math.min(size.width / 13, size.height / 10.2);
+    camera.lookAt(0, 1, 0);
+    camera.zoom = Math.min(size.width / 13, size.height / 11.1);
     camera.updateProjectionMatrix();
   }, [size, camera]);
   const map = useMemo(() => wood(s.game), [s.game]);
@@ -339,18 +339,20 @@ function Stage({ s, id }: { s: PartyState; id: string }) {
       <Sparkles count={64} scale={[16, 4, 12]} color="#ffcb77" size={3} />
       {g === "fight" ? (
         <>
+          <group scale={[s.radius,1,s.radius]}>
           <mesh position-y={-0.32}>
-            <cylinderGeometry args={[s.radius, s.radius * 0.96, 0.61, 64]} />
+            <cylinderGeometry args={[1, .96, 0.61, 64]} />
             <meshStandardMaterial color="#742644" />
           </mesh>
-          <mesh rotation-x={-Math.PI / 2} scale={s.radius}>
+          <mesh rotation-x={-Math.PI / 2}>
             <circleGeometry args={[1, 72]} />
             <meshStandardMaterial map={map} />
           </mesh>
           <mesh rotation-x={Math.PI / 2}>
-            <torusGeometry args={[s.radius, 0.075, 8, 72]} />
+            <torusGeometry args={[1, 0.02, 8, 72]} />
             <meshBasicMaterial color="#ff4276" />
           </mesh>
+          </group>
         </>
       ) : (
         <>
@@ -378,6 +380,7 @@ function Stage({ s, id }: { s: PartyState; id: string }) {
       {g === "chairs" &&
         seats(s.objects.length).map((a, i) => (
           <group position={[a.x, 0, a.z]} key={i}>
+            {s.signal==="STOP" && s.objects[i]<0 && <Disk r={.81} color="#48ffc1" y={.04}/>}
             <mesh position-y={0.28}>
               <cylinderGeometry args={[0.42, 0.28, 0.56, 22]} />
               <meshStandardMaterial color="#ffce76" />
@@ -399,7 +402,7 @@ function Stage({ s, id }: { s: PartyState; id: string }) {
       {g === "lava" &&
         s.objects.map((i, j) => (
           <group position={[stools[i].x, 0, stools[i].z]} key={i}>
-            <TableTop danger={j === 0 && s.objects.length > 1} />
+            <TableTop danger={j === 0 && s.objects.length > 1 && lava} />
           </group>
         ))}
       {g === "race" && (
@@ -428,6 +431,7 @@ function Stage({ s, id }: { s: PartyState; id: string }) {
       {g === "bar" &&
         stationsBar.map((a, i) => (
           <group key={i} position={[a.x, 0, a.z]}>
+            {i===(focus.carry===s.order?3:s.order)&&<Disk r={1.42} color="#62ffd5" y={.011}/>}
             <Disk r={1.12} color={i === 3 ? "#197357" : "#a73f64"} />
             <Counter bar={i === 3} />
             <Label text={fruits[i] ?? "🍹"} y={1.13} />

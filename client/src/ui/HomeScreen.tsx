@@ -1,4 +1,5 @@
-import { LobbyWallet } from "./Wallet";
+import { tr } from "../i18n";
+import type {Login} from "../net/client";
 import { useRef, useState } from "react";
 import { DEFAULT_CONFIG as rules, REFILL_AMOUNT } from "@blackjack/shared";
 import type { ConnectionStatus } from "../net/useGameRoom";
@@ -12,8 +13,7 @@ import "./lobby.css";
 interface Props {
   status: ConnectionStatus;
   error: string | null;
-  onCreate: (name: string) => void;
-  onJoin: (code: string, name: string) => void;
+  onEnter:(form:Login)=>void;
 }
 
 const paths = {
@@ -45,7 +45,7 @@ function Icon({ name }: { name: keyof typeof paths }) {
   );
 }
 
-export default function HomeScreen({ status, error, onCreate, onJoin }: Props) {
+export default function HomeScreen({ status, error, onEnter }: Props) {
   const [name, setName] = useState(() => {
     try {
       return localStorage.getItem("blackjack3d.name") ?? "";
@@ -54,8 +54,11 @@ export default function HomeScreen({ status, error, onCreate, onJoin }: Props) {
     }
   });
 
-  const [code, setCode] = useState(() => new URLSearchParams(location.search).get("table") ?? "");
-  const [joining, setJoining] = useState(Boolean(code));
+  const [password,setPassword]=useState("");
+  const [register,setRegister]=useState(false);
+  const [remember,setRemember]=useState(true);
+  const [guest]=useState(()=>{try{return !!localStorage.getItem("dysino.guest")}catch{return false}});
+  const [migrate,setMigrate]=useState(guest);
   const [edited, setEdited] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const busy = status === "connecting";
@@ -67,8 +70,7 @@ export default function HomeScreen({ status, error, onCreate, onJoin }: Props) {
           <span aria-hidden="true">♠</span> The Dysino
         </div>
         <button className="guide" onClick={() => dialog.current?.showModal()}>
-          <Icon name="book" /> Règles du jeu
-        </button>
+          <Icon name="book" /> {tr("Règles du jeu")} </button>
       </header>
       <main>
         <Suspense fallback={<TableArt/>}><Runway/></Suspense>
@@ -83,140 +85,91 @@ export default function HomeScreen({ status, error, onCreate, onJoin }: Props) {
             } catch {
               /* Stockage bloqué */
             }
-            if (joining) onJoin(code.trim(), name.trim());
-            else onCreate(name.trim());
+            onEnter({name:name.trim(),password,register,remember,migrate:register&&migrate});
           }}
         >
           <div className="eyebrow">
-            <Icon name="lock" /> Casino privé
-          </div>
-          <h1>Jouer entre amis</h1>
-          <p>Jusqu’à {rules.maxPlayers} joueurs · Casino · Party · 10 mini-jeux</p>
-          <LobbyWallet />
-          <div className="modes" role="group" aria-label="Accès au salon">
+            <Icon name="lock" /> {tr("Casino partagé")} </div>
+          <h1>{tr("Entrer au casino")}</h1>
+          <p>{tr("Un seul salon · Profil sauvegardé")}</p>
+
+          <div className="modes" role="group" aria-label={tr("Accès au salon")}>
             {[false, true].map((mode) => (
               <button
                 key={String(mode)}
                 type="button"
                 disabled={busy}
-                aria-pressed={joining === mode}
+                aria-pressed={register === mode}
                 onClick={() => {
-                  setJoining(mode);
+                  setRegister(mode);
                   setEdited(true);
                 }}
               >
-                <Icon name={mode ? "enter" : "plus"} />
-                {mode ? "Rejoindre" : "Créer"}
+                <Icon name={mode ? "plus" : "enter"} />
+                {mode ? tr("Inscription") : tr("Connexion")}
               </button>
             ))}
           </div>
-          <label htmlFor="pseudo">Pseudo</label>
+          <label htmlFor="pseudo">{tr("Pseudo")}</label>
           <div className="field">
             <Icon name="user" />
             <input
               id="pseudo"
-              autoComplete="nickname"
+              autoComplete="username" minLength={2} autoCapitalize="none"
               value={name}
               required
               pattern=".*\S.*"
               maxLength={20}
               readOnly={busy}
-              placeholder="Votre pseudo"
+              placeholder={tr("Votre pseudo")}
               onChange={(event) => {
                 setName(event.target.value);
                 setEdited(true);
               }}
             />
           </div>
-          {joining && (
-            <>
-              <label htmlFor="code">Code du salon</label>
-              <div className="field">
-                <Icon name="key" />
-                <input
-                  id="code"
-                  value={code}
-                  required
-                  pattern=".*\S.*"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  readOnly={busy}
-                  placeholder="Code reçu"
-                  autoComplete="off"
-                  onChange={(event) => {
-                    setCode(event.target.value);
-                    setEdited(true);
-                  }}
-                />
-              </div>
-            </>
-          )}
-          {error && !edited && (
-            <p role="alert">
-              {/not found|not exist|invalid room/i.test(error)
-                ? "Salon introuvable. Vérifiez le code reçu."
-                : error}
-            </p>
-          )}
+          <label htmlFor="password">{tr("Mot de passe")}</label>
+          <div className="field">
+            <Icon name="key"/>
+            <input id="password" type="password" required minLength={10} maxLength={128}
+              placeholder={tr("10 caractères minimum")} autoComplete={register?"new-password":"current-password"}
+              value={password} readOnly={busy} onChange={e=>{setPassword(e.target.value);setEdited(true)}}/>
+          </div>
+          <label className="account-check"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>{tr("Rester connecté")}</label>
+          {register&&guest&&<label className="account-check"><input type="checkbox" checked={migrate} onChange={e=>setMigrate(e.target.checked)}/>{tr("Reprendre mon profil invité sur cet appareil")}</label>}
+          {error&&!edited&&<p role="alert">{tr(error)}</p>}
           <button className="start" disabled={busy}>
-            {busy ? "Connexion…" : joining ? "Rejoindre le salon" : "Créer un salon"}
-            {!busy && <Icon name="arrow" />}
+            {busy?tr("Connexion…"):register?tr("Créer mon compte"):tr("Se connecter")}
+            {!busy&&<Icon name="arrow"/>}
           </button>
-          <small>
-            {joining
-              ? "Retrouve tes amis dans le casino."
-              : "Partagez le code du salon pour inviter vos amis."}
-          </small>
+          <small>{register?tr("Un compte pour tous tes appareils."):tr("Retrouve tes amis et tes jetons.")}</small>
         </form>
       </main>
       <footer>
-        <span aria-hidden="true">♠ ♥ ♦ ♣</span>Jetons fictifs uniquement
-      </footer>
+        <span aria-hidden="true">♠ ♥ ♦ ♣</span>{tr("Jetons fictifs uniquement")} </footer>
       <dialog ref={dialog} className="salon" aria-labelledby="rules">
-        <button aria-label="Fermer" onClick={() => dialog.current?.close()}>
+        <button aria-label={tr("Fermer")} onClick={() => dialog.current?.close()}>
           <Icon name="close" />
         </button>
-        <h2 id="rules">Règles du jeu</h2>
-        <h3>Dans le salon</h3><p>Ouvrez les emotes avec G, puis choisissez un geste de 1 à 6. Au lounge, utilisez E pour vous asseoir ou vous lever.</p><p>Déplacez-vous avec ZQSD, les flèches ou le joystick. Touchez une destination pour y marcher. Interagissez avec E. Retirez des espèces au distributeur pour vos achats. Un jeton vaut une unité. Les espèces comptent dans le plafond de recharge.</p><h3>Vos jetons</h3>
-        <p>
-          Un nouveau profil reçoit {rules.startingChips.toLocaleString("fr-FR")} jetons. Sous ce seuil, le serveur ajoute {REFILL_AMOUNT} jetons par minute, même hors ligne, jusqu’à ce plafond. Vos gains au-delà restent acquis. Gardez le même
-          navigateur et ouvrez une table à la fois.
-        </p>
+        <h2 id="rules">{tr("Règles du jeu")}</h2>
+        <h3>{tr("Dans le salon")}</h3><p>{tr("Ouvrez les emotes avec G, puis choisissez un geste de 1 à 6. Au lounge, utilisez E pour vous asseoir ou vous lever.")}</p><p>{tr("Déplacez-vous avec ZQSD, les flèches ou le joystick. Touchez une destination pour y marcher. Interagissez avec E. Retirez des espèces au distributeur pour vos achats. Un jeton vaut une unité. Les espèces comptent dans le plafond de recharge.")}</p><h3>{tr("Vos jetons")}</h3>
+        <p> {tr("Un nouveau profil reçoit")} {rules.startingChips.toLocaleString(tr("fr-FR"))} {tr("jetons. Sous ce seuil, le serveur ajoute")} {REFILL_AMOUNT} {tr("jetons par minute, même hors ligne, jusqu’à ce plafond. Vos gains au-delà restent acquis. Retrouvez votre profil sur tous vos appareils. Une seule table à la fois.")} </p>
         <h3>Dysino Party</h3>
-        <p>Dans le salon, cliquez tous sur Party. Le premier arrivé choisit une épreuve ou le tournoi en cinq manches. Déplacez-vous avec les flèches, sautez avec Espace et utilisez E pour agir. Le tribunal et l’imposteur demandent au moins trois joueurs.</p>
+        <p>{tr("Dans le salon, cliquez tous sur Party. Le premier arrivé choisit une épreuve ou le tournoi en cinq manches. Déplacez-vous avec les flèches, sautez avec Espace et utilisez E pour agir. Le tribunal et l’imposteur demandent au moins trois joueurs.")}</p>
         <h3>Jackpot</h3>
-        <p>Rejoignez les machines à côté du distributeur. Misez 5, 10 ou 25 jetons fictifs. Deux symboles identiques rendent la mise. Trois symboles identiques rapportent de 10 à 30 fois la mise, mise comprise.</p>
-        <h3>Roulette européenne</h3>
-        <p>
-          Choisissez un jeton et touchez une ou plusieurs cases avant la fin des 20 secondes. Vous
-          pouvez miser jusqu’à la totalité de votre solde par tour. Un numéro exact rapporte 35 fois la mise, une
-          douzaine ou une colonne 2 fois, les autres paris 1 fois. La mise gagnante est aussi rendue. Si
-          le zéro sort, seul le pari sur le zéro gagne.
-        </p>
+        <p>{tr("Rejoignez les machines à côté du distributeur. Misez 5, 10 ou 25 jetons fictifs. Deux symboles identiques rendent la mise. Trois symboles identiques rapportent de 10 à 30 fois la mise, mise comprise.")}</p>
+        <h3>{tr("Roulette européenne")}</h3>
+        <p> {tr("Choisissez un jeton et touchez une ou plusieurs cases avant la fin des")} {rules.bettingDurationMs/1000} {tr("secondes. Vous pouvez miser de 1 jeton jusqu’à la totalité de votre solde par tour. Un numéro exact rapporte 35 fois la mise, une douzaine ou une colonne 2 fois, les autres paris 1 fois. La mise gagnante est aussi rendue. Si le zéro sort, seul le pari sur le zéro gagne.")} </p>
         <h3>Blackjack</h3>
 
-        <p>
-          Battez le croupier sans dépasser 21. Les figures valent 10 et l’as vaut 1 ou 11. Un as et une
-          carte de valeur 10 dès la distribution forment un blackjack.
-        </p>
-        <h3>Mises</h3>
-        <p>
-          Vous avez {rules.bettingDurationMs / 1000} secondes pour miser au moins {rules.minBet}{" "}
-          jetons, dans la limite de votre solde. La mise est automatique à la fin du décompte. Sans mise,
-          vous passez la manche.
-        </p>
-        <h3>Votre tour</h3><p>Une paire de même rang permet un split si vous avez de quoi poser une seconde mise identique. Chaque main peut être doublée. Un 21 après split paie 1 pour 1.</p>
-        <p>
-          Tirez une carte, restez sur votre total ou doublez votre mise avec vos deux premières cartes
-          pour recevoir une seule carte. Après {rules.decisionDurationMs / 1000} secondes, vous restez
-          automatiquement.
-        </p>
-        <h3>Résultat</h3>
-        <p>
-          Le croupier s’arrête à 17 ou plus. Une victoire rapporte votre mise, un blackjack rapporte{" "}
-          {rules.blackjackPayout.toLocaleString("fr-FR")} fois votre mise. En cas d’égalité, vous
-          récupérez votre mise.
-        </p>
+        <p> {tr("La table accueille")} {rules.maxPlayers} {tr("joueurs avec")} {rules.decks} {tr("jeux de 52 cartes. Battez le croupier sans dépasser 21. Les figures valent 10 et l’as vaut 1 ou 11. Un as et une carte de valeur 10 dès la distribution forment un blackjack.")} </p>
+        <h3>{tr("Mises")}</h3>
+        <p> {tr("Vous avez")} {rules.bettingDurationMs / 1000} {tr("secondes pour miser au moins")} {rules.minBet}{" "} {tr("jetons, dans la limite de votre solde. La mise est automatique à la fin du décompte. Sans mise, vous passez la manche.")} </p>
+        <h3>{tr("Votre tour")}</h3><p>{tr("Une paire de même rang permet un split si vous avez de quoi poser une seconde mise identique. Un seul split est permis. Les as séparés reçoivent une seule carte chacun. Un 21 après split paie 1 pour 1.")}</p>
+        <p> {tr("Tirez une carte, restez sur votre total ou doublez votre mise avec vos deux premières cartes pour recevoir une seule carte. Après")} {rules.decisionDurationMs / 1000} {tr("secondes, vous restez automatiquement.")} </p>
+        <h3>{tr("Résultat")}</h3>
+        <p> {tr("Le croupier s’arrête à 17 ou plus. Une victoire rapporte votre mise, un blackjack rapporte")}{" "}
+          {rules.blackjackPayout.toLocaleString(tr("fr-FR"))} {tr("fois votre mise (arrondi au jeton le plus proche). En cas d’égalité, vous récupérez votre mise.")} </p>
       </dialog>
     </div>
   );

@@ -70,6 +70,8 @@ it("termine la main et paie le suivi une seule fois si la table se vide", () => 
   const bob = { id: "bob", wallet: "test", chips: 70, connected: true };
   Object.assign(room, {
     engine: game,
+    roundCount: 1,
+    settledRound: 0,
     roster: new Map([["bob", bob]]),
     pendingDepartures: new Map(),
     bets: new Map(),
@@ -79,14 +81,15 @@ it("termine la main et paie le suivi une seule fois si la table se vide", () => 
   Object.defineProperty(room, "state", { value: { players: new Map() } });
   const release = vi.spyOn(wallets, "release").mockImplementation(() => {});
   const change = vi
-    .spyOn(wallets, "change")
+    .spyOn(wallets, "settleAway")
     .mockImplementation((_key, delta) => ({ refillAt: 0, chips: 70 + delta }));
   try {
     room.onLeave({ sessionId: "bob" });
-    expect(release).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledTimes(1);
     room.onDispose();
     expect(game.phase).toBe("settlement");
-    expect(change).toHaveBeenCalledWith("test", 60);
+    expect(change).toHaveBeenCalledWith("test", 60, 30);
+    expect(change).toHaveBeenCalledTimes(1);
     expect(release).toHaveBeenCalledTimes(1);
     expect(room.pendingDepartures.size).toBe(0);
   } finally {

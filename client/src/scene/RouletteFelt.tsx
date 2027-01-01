@@ -1,9 +1,11 @@
+import {tr, useLanguage} from "../i18n";
 import { useEffect, useMemo, useState } from "react";
 import { type ThreeEvent } from "@react-three/fiber";
 import { useCursor } from "@react-three/drei";
 import * as THREE from "three";
 import { multiplier, outsideBets, pocketColor, type RouletteSnapshot } from "@blackjack/shared";
-import { chipValues } from "../chipValues";
+import { chipValues, vipStack } from "../chipValues";
+import { VIP_ROULETTE_MIN } from "@blackjack/shared";
 import Chip from "./Chip";
 
 const cells = [{ id: "0", x: 0, y: 0, w: 1, h: 3 }];
@@ -47,9 +49,9 @@ function drawFelt(result: number) {
     ctx.fillStyle = "#fff6e3";
     ctx.font = Number.isInteger(+id) ? "bold 78px Georgia" : "bold 54px Arial";
     ctx.fillText(
-      id.startsWith("c") ? "2:1" : (labels[id] ?? id),
+      id.startsWith("c") ? "2:1" : tr(labels[id] ?? id),
       (x + w / 2) * 120,
-      (y + h / 2) * 200,
+      (y + h / 2) * 200 - 33,
       w * 120 - 12,
     );
   }
@@ -86,7 +88,8 @@ interface Props {
 export default function RouletteFelt({ table, selfId, onPlace }: Props) {
   const [hover, setHover] = useState<(typeof cells)[number]>();
   const result = table.phase === "settlement" ? table.result : -1;
-  const texture = useMemo(() => drawFelt(result), [result]);
+  const language = useLanguage();
+  const texture = useMemo(() => drawFelt(result), [result, language]);
   useEffect(() => () => texture.dispose(), [texture]);
   const piles = useMemo(() => {
     const totals = new Map<string, number>();
@@ -97,12 +100,14 @@ export default function RouletteFelt({ table, selfId, onPlace }: Props) {
     return cells
       .filter((c) => totals.has(c.id))
       .map((c) => {
-        const amount = totals.get(c.id)!;
-        const own = mine.some((w) => w.spot === c.id);
-        const color = chipValues.find((v) => v.value <= amount)?.color ?? "#b52633";
+        const personal = mine.reduce((sum, w) => w.spot === c.id ? sum + w.amount : sum, 0);
+        const own = personal > 0;
+        const amount = own ? personal : totals.get(c.id)!;
+        const values = table.minBet === VIP_ROULETTE_MIN ? vipStack : chipValues;
+        const color = values.find((v) => v.value <= amount)?.color ?? "#b52633";
         return { c, amount, own, color };
       });
-  }, [table.players, selfId]);
+  }, [table.players, table.minBet, selfId]);
   useCursor(Boolean(hover && onPlace));
   return (
     <group position={[1.97, 1.105, 0]}>
@@ -137,13 +142,13 @@ export default function RouletteFelt({ table, selfId, onPlace }: Props) {
           position={[
             ((c.x + c.w / 2 - 7) * width) / 14,
             0.023,
-            ((c.y + c.h / 2 - 2.5) * depth) / 5 + 0.175,
+            ((c.y + c.h / 2 - 2.5) * depth) / 5 + 0.139,
           ]}
-          scale={0.85}
+          scale={1}
         >
           {own && (
             <mesh rotation-x={-Math.PI / 2} position-y={-0.012}>
-              <ringGeometry args={[0.14, 0.176, 32]} />
+              <ringGeometry args={[0.14, 0.171, 32]} />
               <meshBasicMaterial color="#ffe089" />
             </mesh>
           )}

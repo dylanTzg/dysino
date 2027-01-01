@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useEffect, useState } from "react";
 import {
   DEALER_REVEAL_MS,
@@ -19,16 +20,16 @@ function blackjackCue(table: ClientState, self: string): Cue | undefined {
   const stake = me.hands.reduce((sum, h) => sum + h.bet, me.follow?.amount ?? 0);
   if (!stake) return;
   const net = me.payout + me.sidePayout + (me.follow?.payout ?? 0);
-  const profit = (net > 0 ? "+" : "") + formatChips(net) + " JETONS";
+  const profit = (net > 0 ? "+" : "") + formatChips(net) + tr(" JETONS");
   const hand = me.hands[me.activeHand];
   if (table.phase === "playing" && table.activePlayerId === self && hand) {
     const { total, soft } = handValue(hand.cards);
     const up = table.dealerCards[0];
     if (!soft && total >= 15 && total <= 16 && up && cardBaseValue(up.rank) >= 7) {
-      return { title: "DILEMME", caption: total + " CONTRE " + up.rank, style: "danger", delay: 500 };
+      return { title: tr("DILEMME"), caption: total + tr(" CONTRE ") + up.rank, style: "danger", delay: 500 };
     }
     if (me.chips === 0)
-      return { title: "TAPIS !", caption: "TOUT EST EN JEU", style: "danger", delay: 500 };
+      return { title: tr("TAPIS !"), caption: tr("TOUT EST EN JEU"), style: "danger", delay: 500 };
   }
   if (table.phase === "dealer") {
     const followed = me.follow && table.players[me.follow.target]?.hands[0];
@@ -38,10 +39,10 @@ function blackjackCue(table: ClientState, self: string): Cue | undefined {
     if (!live) return;
     // Ne jamais lire la carte en cours de retournement pour choisir un effet.
     if (table.dealerBeat === 2 || (!table.dealerBeat && table.dealerCards.length === 2))
-      return { title: "FACE-À-FACE", caption: "LE CROUPIER RÉVÈLE", style: "ice" };
+      return { title: tr("FACE-À-FACE"), caption: tr("LE CROUPIER RÉVÈLE"), style: "ice" };
     const prior = handValue(table.dealerCards.slice(0, 2));
     if (table.dealerBeat === 3 && table.dealerCards.length <= 3)
-      return { title: "ÇA PASSE ?", caption: "CROUPIER · " + prior.total, style: "danger" };
+      return { title: tr("ÇA PASSE ?"), caption: tr("CROUPIER · ") + prior.total, style: "danger" };
   }
   if (table.phase !== "settlement") return;
   if (net > 0) {
@@ -50,31 +51,31 @@ function blackjackCue(table: ClientState, self: string): Cue | undefined {
       (me.follow && table.players[me.follow.target]?.result === "blackjack" && me.follow.payout > 0);
     if (natural) return { title: "BLACKJACK !", caption: profit, style: "gold" };
     if (me.hands.some((h) => h.payout > 0 && handValue(h.cards).total === 21))
-      return { title: "PILE 21 !", caption: profit, style: "gold" };
+      return { title: tr("PILE 21 !"), caption: profit, style: "gold" };
     if (handValue(table.dealerCards).total > 21)
-      return { title: "K.O. !", caption: "CROUPIER HORS JEU · " + profit, style: "gold" };
+      return { title: "K.O. !", caption: tr("CROUPIER HORS JEU · ") + profit, style: "gold" };
     if (me.hands.length === 2 && me.hands.every((h) => h.payout > 0))
-      return { title: "DOUBLÉ !", caption: profit, style: "gold" };
-    return { title: "VICTOIRE", caption: profit, style: "gold" };
+      return { title: tr("DOUBLÉ !"), caption: profit, style: "gold" };
+    return { title: tr("VICTOIRE"), caption: profit, style: "gold" };
   }
-  if (net < 0 && me.chips === 0) return { title: "K.O. !", caption: "TAPIS PERDU", style: "danger" };
+  if (net < 0 && me.chips === 0) return { title: "K.O. !", caption: tr("TAPIS PERDU"), style: "danger" };
 }
 
 function rouletteCue(table: RouletteSnapshot, self: string, left: number): Cue | undefined {
   const p = table.players[self];
   if (!p || !totalStake(p.wagers)) return;
   if (table.phase === "spinning" && left > 0 && left <= 3950) {
-    return { title: "SUSPENSE", caption: "LA BILLE RALENTIT", style: "ice" };
+    return { title: "SUSPENSE", caption: tr("LA BILLE RALENTIT"), style: "ice" };
   }
   if (table.phase !== "settlement") return;
-  const caption = "N° " + table.result + "   /   +" + formatChips(p.payout) + " JETONS";
+  const caption = tr("N° ") + table.result + "   /   +" + formatChips(p.payout) + tr(" JETONS");
   if (p.payout > 0) {
     if (p.wagers.some((w) => w.spot === String(table.result)))
-      return { title: "PLEIN !", caption, style: "gold" };
-    if (p.payout >= 100) return { title: "GROS COUP", caption, style: "gold" };
-    return { title: "GAGNÉ !", caption, style: "gold" };
+      return { title: tr("PLEIN !"), caption, style: "gold" };
+    if (p.payout >= 100) return { title: tr("GROS COUP"), caption, style: "gold" };
+    return { title: tr("GAGNÉ !"), caption, style: "gold" };
   } else if (p.payout < 0 && table.result === 0) {
-    return { title: "ZÉRO !", caption: "LA MAISON FRAPPE", style: "danger" };
+    return { title: tr("ZÉRO !"), caption: tr("LA MAISON FRAPPE"), style: "danger" };
   }
 }
 

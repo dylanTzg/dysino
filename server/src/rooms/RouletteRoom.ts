@@ -1,3 +1,4 @@
+import {authorizeSeat,admit,forget,privateRoom} from "../access";
 import {installEmotes} from "./emotes";
 import { wallets } from "../game/wallet";
 import { randomInt } from "node:crypto";
@@ -5,6 +6,7 @@ import { Room, type Client } from "colyseus";
 import { ArraySchema, MapSchema, schema, t, type SchemaType } from "@colyseus/schema";
 import {
   DEFAULT_CONFIG,
+  VIP_ROULETTE_MIN,
   rouletteProfit,
   spinMs,
   totalStake,
@@ -29,6 +31,7 @@ const Player = schema(
 const Table = schema(
   {
     game: t.string(),
+    minBet: t.number(),
     round: t.number(),
     phase: t.string(),
     phaseEndsAt: t.number(),
@@ -40,14 +43,18 @@ const Table = schema(
 );
 
 export class RouletteRoom extends Room<{ state: SchemaType<typeof Table> }> {
-  maxClients = DEFAULT_CONFIG.maxPlayers;
+  static onAuth = authorizeSeat;
+  maxMessagesPerSecond = 50;
+
   private keys = new Map<string, string>();
-  onCreate(){
+  onCreate(options:{internal?:string;number?:number}){
+    privateRoom(options);
   installEmotes(this);
     const table = new Table();
     table.players = new MapSchema<SchemaType<typeof Player>>();
     table.history = new ArraySchema<number>();
     table.game = "roulette";
+    table.minBet = options.number===2 ? VIP_ROULETTE_MIN : 1;
     table.round = 0;
     this.setState(table);
     this.onMessage("roulette", (client, data: unknown) => {
@@ -56,7 +63,7 @@ export class RouletteRoom extends Room<{ state: SchemaType<typeof Table> }> {
       if (data === "clear") player.wagers.clear();
       else if (data === "undo") {
         if (player.wagers.length) player.wagers.pop();
-      } else if (validWager(data)) {
+      } else if (validWager(data) && data.amount >= table.minBet) {
         const stake = totalStake([...player.wagers]) + data.amount;
         if (stake > player.chips) return;
         const entry = new Stake();
@@ -68,18 +75,21 @@ export class RouletteRoom extends Room<{ state: SchemaType<typeof Table> }> {
     this.clock.setInterval(() => {
       const now = Date.now();
       table.players.forEach((p, id) => {
-        if (p.refillAt && p.refillAt <= now)
-          Object.assign(p, wallets.change(this.keys.get(id)!, 0, now));
+        const key=this.keys.get(id)!;
+        if ((p.refillAt && p.refillAt <= now)||wallets.read(key,now).chips!==p.chips)
+          Object.assign(p, wallets.change(key, 0, now));
       });
     }, 1000);
     this.openBets();
   }
-  onJoin(client: Client, options: { name?: string; wallet: string }) {
+  onJoin(client: Client, payload: {ticket?:string}) {
+    const options=admit(this.roomId,client,payload);
+    if(options.watch)return;
     const player = new Player();
     const occupied = new Set([...this.state.players.values()].map((p) => p.seat));
     let seat = 0;
     while (occupied.has(seat)) seat++;
-    if (seat >= this.maxClients) throw new Error("Table complète");
+
     player.seat = seat;
     player.name =
       typeof options?.name === "string" && options.name.trim()
@@ -103,12 +113,13 @@ export class RouletteRoom extends Room<{ state: SchemaType<typeof Table> }> {
     if (player) player.connected = true;
   }
   onLeave(client: Client) {
+    forget(client);
     const id = client.sessionId;
     const key = this.keys.get(id);
     if (!key) return;
     const p = this.state.players.get(id);
     if (p && this.state.phase === "spinning")
-      wallets.change(key, rouletteProfit([...p.wagers], this.state.result));
+      wallets.change(key, rouletteProfit([...p.wagers], this.state.result),Date.now(),p.wagers.length>0);
     wallets.release(key);
     this.keys.delete(id);
     this.state.players.delete(id);
@@ -138,7 +149,7 @@ export class RouletteRoom extends Room<{ state: SchemaType<typeof Table> }> {
     const { result, players, history } = this.state;
     players.forEach((p, id) => {
       p.payout = rouletteProfit([...p.wagers], result);
-      Object.assign(p, wallets.change(this.keys.get(id)!, p.payout));
+      Object.assign(p, wallets.change(this.keys.get(id)!, p.payout,Date.now(),p.wagers.length>0));
     });
     history.push(result);
     if (history.length > 10) history.shift();

@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { formatChips } from "../formatChips";
 ﻿import ProjectedLabel from "./ProjectedLabel";
 import { useThree } from "@react-three/fiber";
@@ -38,7 +39,7 @@ export function HandTotalLabel({ position, total, soft, label }: HandTotalLabelP
         <span className="text-lg font-bold leading-tight tabular-nums">
           {total}
           {soft && !blackjack && !bust && (
-            <span className="ml-1 text-[10px] font-normal text-neutral-400">souple</span>
+            <span className="ml-1 text-[10px] font-normal text-neutral-400">{tr("souple")}</span>
           )}
         </span>
       </div>
@@ -111,9 +112,7 @@ export function NameLabel({
         <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color }} />
         {name}
         {active && (
-          <span className="rounded bg-amber-300 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-black">
-            À JOUER
-          </span>
+          <span className="rounded bg-amber-300 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-black"> {tr("À JOUER")} </span>
         )}
       </div>
     </ProjectedLabel>

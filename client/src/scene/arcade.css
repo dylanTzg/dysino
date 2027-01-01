@@ -466,3 +466,10 @@
     width: 63px;
   }
 }
+
+.arena-view{isolation:isolate}
+.arc-tag[data-me=true]{color:#ffdc94;background:#181128;border-width:2px}
+.arc-clock{display:inline-block;margin-left:8px;font-variant-numeric:tabular-nums;color:#ffdb91}
+.arc-clock[data-urgent=true]{color:#ff725f}
+.arc-pad button{touch-action:none}
+.arc-info strong{font-variant-numeric:tabular-nums}

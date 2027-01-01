@@ -82,7 +82,7 @@ const artwork = {
     </>
   ),
 };
-export function PlaceIcon({ id }: { id: Place | "party" }) {
+export function PlaceIcon({ id }: { id: Exclude<Place, "blackjackVip" | "rouletteVip"> | "party" }) {
   return (
     <svg
       aria-hidden="true"

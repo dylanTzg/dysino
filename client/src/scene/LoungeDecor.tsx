@@ -2,7 +2,7 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { RoundedBox } from "@react-three/drei";
 import * as T from "three";
-import { stations } from "@blackjack/shared";
+import { stations,barStation,tableStations,shopStation } from "@blackjack/shared";
 import { Glow, Shadow,Surface,falloff } from "./Studio";
 import { Glass, drinks } from "./Cocktails";
 
@@ -84,7 +84,7 @@ function Pendants() {
   return (
     <>
       {[-1, 1].map((s) => (
-        <group key={s} position={[s * 4.85, 4.6, -7.2]}>
+        <group key={s} position={[s * 4.1, 4.6, shopStation.z-1.5]}>
           {[0, 1, 2].map((i) => (
             <group key={i} position={[s * i * 0.49, -0.48 * (i % 2), -0.18 * i]}>
               <Glow size={1.75} color="#ffb562" opacity={.56}/>
@@ -115,20 +115,20 @@ export function LoungeDecor() {
       <Dust />
       <Pendants />
       {drinks.map((d, i) => (
-        <group key={d.id} position={[5.12 + i * 0.48, 1.28, -7.75 + (i - 3) * 0.17]}>
+        <group key={d.id} position={[barStation.x-1.28 + i * 0.48, 1.28, barStation.z-.75 + (i - 3) * 0.17]}>
           <Glass id={d.id} />
         </group>
       ))}
-      <pointLight position={[6.3, 1.88, -7.13]} color="#56cfff" intensity={4} distance={3} />
-      {[-1, 1].map((s) => (
-        <group key={s} position={[s * 3.6, 0.12, 0]}>
+      <pointLight position={[barStation.x-.1, 1.88, barStation.z-.13]} color="#56cfff" intensity={4} distance={3} />
+      {tableStations.filter(t=>t.number===1).map((t) => (
+        <group key={t.id} position={[t.x, 0.055, t.z]}>
           <mesh rotation-x={Math.PI / 2}>
-            <torusGeometry args={[1.77, 0.028, 8, 72]} />
-            <meshBasicMaterial color={s < 0 ? "#57f2c8" : "#ff777a"} />
+            <torusGeometry args={[2.14, 0.022, 8, 72]} />
+            <meshBasicMaterial color={t.game==="blackjack" ? "#57f2c8" : "#ff777a"} />
           </mesh>
           <pointLight
             position={[0, 0.65, 1.85]}
-            color={s < 0 ? "#18efb9" : "#ff3055"}
+            color={t.game==="blackjack" ? "#18efb9" : "#ff3055"}
             intensity={1.3}
             distance={2.25}
           />

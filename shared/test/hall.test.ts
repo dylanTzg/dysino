@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  hallBounds, hallSpawn,
   lounge,
   sofaPosition,
   sofaSeats,
@@ -7,6 +8,7 @@ import {
   rankOf,
   nearestStation,
   stations,
+  tableStations,
   walkable,
 } from "../src/hall";
 
@@ -30,13 +32,35 @@ describe("Interactions dans le salon", () => {
   });
 
   it("laisse le passage libre devant les jeux et au centre", () => {
-    for (let i = -16; i <= 16; i++) expect(walkable(i * 0.5, 4.5)).toBe(true);
-    for (let i = -8; i <= 12; i++) expect(walkable(0, i * 0.5)).toBe(true);
+    for (const z of [-7.5,-1,6.25]) {
+      for(let x=-12;x<=12;x+=.25)expect(walkable(x,z)).toBe(true);
+    }
+    for(let z=-9;z<=hallBounds.entrance;z+=.25){
+      for(const x of [-1,0,1])expect(walkable(x,z)).toBe(true);
+    }
   });
 
-  it("choisit la table la plus proche dans la zone commune", () => {
-    expect(nearestStation({ x: -0.03, z: 0 })?.id).toBe("blackjack");
-    expect(nearestStation({ x: 0.03, z: 0 })?.id).toBe("roulette");
+  it("sépare les zones des jeux et garde le centre libre", () => {
+    for(let x=-1.25;x<=1.25;x+=.25)expect(nearestStation({x,z:3})).toBeUndefined();
+    for(const a of stations)for(const b of stations){
+      if(a!==b)expect(Math.hypot(a.x-b.x,a.z-b.z)).toBeGreaterThan(a.front+b.front+2.2);
+    }
+    for(let seat=0;seat<21;seat++){
+      const p=hallSpawn(seat);
+      expect(walkable(p.x,p.z)).toBe(true);
+      expect(nearestStation(p)).toBeUndefined();
+    }
+  });
+
+  it("laisse une allée entre les tables standard et VIP", () => {
+    for (const a of tableStations) {
+      for (const b of tableStations) {
+        if (a === b) continue;
+        const distance = Math.hypot(a.x - b.x, a.z - b.z);
+        expect(distance).toBeGreaterThan(a.front + b.front);
+        expect(walkable((a.x + b.x) / 2, (a.z + b.z) / 2)).toBe(true);
+      }
+    }
   });
 
   it("ne propose rien à l'entrée du salon", () => {

@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 ﻿import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -92,7 +93,7 @@ export default function Dealer({ reaction, cardCount, phase, message, total, sof
           position={[0, wide ? 2.73 : 2.88, 0]}
           total={total}
           soft={soft}
-          label="Croupier"
+          label={tr("Croupier")}
         />
       )}
 

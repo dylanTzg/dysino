@@ -4,6 +4,7 @@ import {Surface} from "./Studio";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { wheel, pocketColor, spinMs } from "@blackjack/shared";
+import { sfx } from "../net/sfx";
 
 const turn = Math.PI * 2;
 const step = turn / wheel.length;
@@ -49,10 +50,11 @@ function Trim({ r, y, t = 0.025 }: { r: number; y: number; t?: number }) {
   );
 }
 
-type Props = { result: number; previous: number; spinEnd: number; reduced: boolean };
-export default function RouletteWheel({ result, previous, spinEnd, reduced }: Props) {
+type Props = { result: number; previous: number; spinEnd: number; reduced: boolean; vip?: boolean };
+export default function RouletteWheel({ result, previous, spinEnd, reduced, vip = false }: Props) {
   const rotor = useRef<THREE.Group>(null);
   const ball = useRef<THREE.Mesh>(null);
+  const lastContact = useRef({ spinEnd: 0, bounce: 0 });
   const texture = useMemo(numberRing, []);
   useEffect(() => () => texture.dispose(), [texture]);
   const separators = useMemo(
@@ -86,13 +88,24 @@ export default function RouletteWheel({ result, previous, spinEnd, reduced }: Pr
   const stop = result < 0 ? start : wheel.indexOf(result) * step;
   useFrame(() => {
     if (!rotor.current) return;
-    const t =
-      spinEnd && !reduced ? THREE.MathUtils.clamp(1 - (spinEnd - Date.now()) / spinMs, 0, 1) : 1;
+    const progress = spinEnd ? THREE.MathUtils.clamp(1 - (spinEnd - Date.now()) / spinMs, 0, 1) : 0;
+    const t = spinEnd && !reduced ? progress : 1;
     const remaining = (1 - t) ** 3;
     rotor.current.rotation.y = stop + (start - stop + 3 * turn) * remaining;
     if (!ball.current) return;
     // La bille roule à contre-sens, quitte la piste puis se cale entre les séparateurs.
     const drop = THREE.MathUtils.smoothstep(t, 0.52, 0.86);
+    if (spinEnd) {
+      const soundDrop = THREE.MathUtils.smoothstep(progress, 0.52, 0.86);
+      const contacts = Math.floor(soundDrop * 4);
+      const last = lastContact.current;
+      if (last.spinEnd === spinEnd && contacts > last.bounce && progress < 1) {
+        sfx.rouletteContact(contacts === 4 ? 1 : 0.88 - contacts * 0.12);
+      }
+      if (last.spinEnd !== spinEnd || last.bounce !== contacts) {
+        lastContact.current = { spinEnd, bounce: contacts };
+      }
+    }
     const bounce = Math.abs(Math.sin(drop * Math.PI * 4)) * (1 - drop);
     const r = 1.69 - 0.54 * drop + 0.055 * bounce;
     const a =
@@ -105,16 +118,17 @@ export default function RouletteWheel({ result, previous, spinEnd, reduced }: Pr
     <group>
       <mesh castShadow>
         <cylinderGeometry args={[1.91, 1.87, 0.13, 128]} />
-        <meshStandardMaterial color="#321811" />
+        <meshStandardMaterial color={vip?"#3b244e":"#321811"} />
       </mesh>
       <mesh>
         <latheGeometry args={[bowl, 128]} />
-        <Surface type="walnut" color={wood} back/>
+        <Surface type="walnut" color={vip?"#593267":wood} back/>
       </mesh>
       <Trim r={1.9} y={0.07} />
       <Trim r={1.91} y={0.394} />
       <Trim r={1.8} y={0.483} t={0.029} />
       <Trim r={1.73} y={0.336} t={0.012} />
+      {vip&&<Trim r={1.92} y={0.435} t={0.054}/>}
       <group ref={rotor}>
         <mesh position-y={0.132} rotation-x={-Math.PI / 2}>
           <circleGeometry args={[1.54, 148]} />

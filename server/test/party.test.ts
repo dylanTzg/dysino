@@ -213,3 +213,74 @@ it.each(["throw", "escape", "leave", "expire"])("libère la prise après %s", (e
   expect(a.carry).toBe(-1);
   if (end === "throw") expect(b.vx).toBeGreaterThan(8);
 });
+
+it("attribue sept places distinctes même avec des numéros de salon éloignés", () => {
+  const room = new Party();
+  for(let i=0;i<8;i++)
+    expect(room.join({id:String(i),seat:21+i*7} as Visitor)).toBe(i<7);
+  expect(new Set(room.s.players.map(p=>p.seat)).size).toBe(7);
+});
+it("conserve la direction tenue au décompte sans déclencher de saut anticipé", () => {
+  const room = new Party();
+  for(let i=0;i<3;i++) room.join({id:String(i),seat:i} as Visitor);
+  room.command("0",{type:"mode",mode:"bird"});
+  room.command("0",{type:"start"});
+  room.command("0",{type:"input",x:-1,z:0,jump:true});
+  for(let i=0;i<92;i++)room.tick();
+  expect(room.s.players[0].vx).toBeLessThan(0);
+  expect(room.s.players[0].y).toBe(0);
+});
+it("continue le service seul et ne pénalise pas une action loin des comptoirs", () => {
+  const r=setup("bar",2);
+  r.leave("1");
+  expect(r.s.phase).toBe("play");
+  expect(r.s.goal).toBe(6);
+  Object.assign(r.s.players[0],{x:0,z:0});
+  r.command("0",{type:"input",x:0,z:0,action:true});
+  r.tick();
+  expect(r.s.players[0].cool).toBe(0);
+});
+it("supprime la glissade résiduelle au feu rouge", () => {
+  const r=setup("sun");
+  r.s.signal="Rouge";
+  const p=r.s.players[0];
+  p.vz=-2;
+  const z=p.z;
+  r.tick();
+  expect(p.z).toBe(z);
+  expect(p.stun).toBe(0);
+});
+it("accepte un saut juste avant de toucher le sol", () => {
+  const r=setup("bird"), p=r.s.players[0];
+  Object.assign(p,{y:.01,vy:-2});
+  r.command("0",{type:"input",x:0,z:0,jump:true});
+  r.tick();
+  r.tick();
+  expect(p.vy).toBeGreaterThan(0);
+});
+
+it("protège une chaise prise et ignore un départ de spectateur", () => {
+  const r=setup("chairs"), p=r.s.players[0];
+  r.s.signal="STOP";
+  Object.assign(p,{x:1.55,z:0});
+  r.tick();
+  expect(p.carry).toBe(0);
+  r.leave("absent");
+  r.command(p.id,{type:"input",x:1,z:0,jump:true});
+  r.tick();
+  expect(p).toMatchObject({carry:0,x:1.55,y:0.3});
+  expect(r.s.objects[0]).toBe(p.seat);
+});
+it("une poussée libère la personne portée", () => {
+  const r=setup("fight"), [a,b,c]=r.s.players;
+  Object.assign(a,{x:0,z:0});
+  Object.assign(b,{x:1,z:0});
+  Object.assign(c,{x:-1.3,z:0});
+  r.command(a.id,{type:"input",x:0,z:0,grab:true});
+  r.tick();
+  expect(b.heldBy).toBe(a.id);
+  r.command(c.id,{type:"input",x:0,z:0,action:true});
+  r.tick();
+  expect(b.heldBy).toBe("");
+  expect(a.carry).toBe(-1);
+});

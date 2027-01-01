@@ -1,7 +1,8 @@
+import { tr } from "../i18n";
 import {useEffect,useRef,useState} from "react";
 import type {Room} from "@colyseus/sdk";
 import {type PartyState,type Visitor,type Profile,type Station} from "@blackjack/shared";
-import {gameClient,guestKey, loadReconnectInfo} from "./client";
+import {gameClient,account, type Login,type Access,clearReconnectInfo, loadReconnectInfo} from "./client";
 import {sfx} from "./sfx";
 import type {GameRoom} from "./useGameRoom";
 
@@ -10,13 +11,14 @@ export function useHall(game:GameRoom){
  const [party,setParty]=useState<PartyState|null>(null);
  const [people,setPeople]=useState<Visitor[]>([]);
  const [profile,setProfile]=useState<Profile>();
+ const [admin,setAdmin]=useState(false);
  const [busy,setBusy]=useState(false);
- const [busyMessage,setBusyMessage]=useState("Installation à la table…");
+ const [busyMessage,setBusyMessage]=useState(tr("Installation à la table…"));
  const [error,setError]=useState<string|null>(null);
  const [transferCount,setTransferCount]=useState(0);
  const transferring=useRef(false);
  const [notice,setNotice]=useState("");
- const [chessRoomId,setChessRoomId]=useState<string|null>(null);
+ const [chessRoomId,setChessRoomId]=useState<Access|null>(null);
  const timer=useRef<number>(0);
  const current=useRef<Room|null>(null);
  const atTable=useRef(false);
@@ -31,17 +33,22 @@ export function useHall(game:GameRoom){
    atTable.current=false;transferring.current=false;finishVisit();
    const old=current.current;current.current=null;
    if(old)void old.leave();
-   setRoom(undefined);setParty(null);setPeople([]);setProfile(undefined);setBusy(false);setBusyMessage("Installation à la table…");setNotice("");setChessRoomId(null);
+   setRoom(undefined);setParty(null);setPeople([]);setProfile(undefined);setBusy(false);setBusyMessage(tr("Installation à la table…"));setNotice("");setChessRoomId(null);
    sessionStorage.removeItem("dysino.hall");
    history.replaceState(null,"",location.pathname);
  }
- async function enter(name:string,code?:string){
-   setError(null);setBusyMessage("Installation à la table…");setBusy(true);
+ async function logout(){
+   try{await account("logout");clearReconnectInfo();exit();setError(null)}catch{tell(tr("Déconnexion impossible"))}
+ }
+ async function enter(form?:Login){
+   setError(null);setBusyMessage(tr("Installation à la table…"));setBusy(true);
    try{
-    const options={name,wallet:guestKey};
-    const c=code?await gameClient.joinById(code,options):await gameClient.create("hall",options);
-    if(c.name!=="hall"){void c.leave();throw Error("Utilise le code du salon.")}
+    const {name,id,ticket,admin}=await account(form);
+    setAdmin(admin);
+    const c=await gameClient.joinById(id,{ticket});
     current.current=c;
+    if(!form && loadReconnectInfo()?.name===name){atTable.current=true;game.resume(name)}
+    else clearReconnectInfo();
     // Les horloges des invités et du serveur peuvent être décalées.
     const tips=new Map<string,{server:number;local:number}>();
     c.onMessage("people",(list:Visitor[])=>{
@@ -74,29 +81,25 @@ export function useHall(game:GameRoom){
       }
       sfx.chip();
       if(!visitTimer.current&&!transferring.current)setBusy(false);
-      tell(({withdraw:"Retrait effectué",deposit:"Dépôt effectué",buy:"Achat ajouté au sac",equip:"Tenue mise à jour",drink:"Santé !",transfer:"Transfert effectué",transferReceived:"Jetons reçus"} as Record<string,string>)[action]??"")});
-    c.onMessage("joinTable",(id:string)=>{
+      tell(({withdraw:tr("Retrait effectué"),deposit:tr("Dépôt effectué"),buy:tr("Achat ajouté au sac"),equip:tr("Tenue mise à jour"),drink:tr("Santé !"),transfer:tr("Transfert effectué"),transferReceived:tr("Jetons reçus")} as Record<string,string>)[action]??"")});
+    c.onMessage("joinTable",(id:Access)=>{
       if(current.current!==c||!visitTimer.current)return;
       // Le prochain solde du salon sera celui renvoyé par le serveur au retour.
       finishVisit();atTable.current=true;setProfile(undefined);game.join(id,name);
     });
-    c.onMessage("joinChess",(id:string)=>{
+    c.onMessage("joinChess",(id:Access)=>{
       if(current.current!==c||!visitTimer.current)return;
       finishVisit();setChessRoomId(id);
     });
-    c.onLeave(()=>{if(current.current===c){current.current=null;exit();setError("Connexion au salon interrompue.")}});
+    c.onLeave(()=>{if(current.current===c){current.current=null;exit();setError(tr("Connexion au salon interrompue."))}});
     c.send("sync");setRoom(c);
-    sessionStorage.setItem("dysino.hall",JSON.stringify({name,id:c.roomId}));
-   }catch(e){setError(e instanceof Error?e.message:"Salon indisponible")}finally{setBusy(false)}
+   }catch(e){if(form||!(e instanceof Error && e.message===tr("Connexion requise")))setError(e instanceof Error?e.message:tr("Salon indisponible"))}finally{setBusy(false)}
  }
  useEffect(()=>{
    let cancelled=false;
    queueMicrotask(()=>{
     if(cancelled)return;
-    const saved=sessionStorage.getItem("dysino.hall");
-    if(saved&&loadReconnectInfo()){
-     const {name,id}=JSON.parse(saved);atTable.current=true;void enter(name,id)
-    }
+    void enter();
    });
    return ()=>{cancelled=true;void current.current?.leave();clearTimeout(timer.current);clearTimeout(visitTimer.current)};
  },[]);
@@ -104,7 +107,7 @@ export function useHall(game:GameRoom){
    if(room&&atTable.current&&(game.status==="idle"||game.status==="error")){
     room.send("back");atTable.current=false;
     if(game.error)tell(/failed to fetch|network|not found|not exist/i.test(game.error)
-      ?"Connexion à la table impossible. Réessaie avec E."
+      ?tr("Connexion à la table impossible. Réessaie avec E.")
       :game.error);
    }
  },[game.status,room,game.error]);
@@ -115,20 +118,22 @@ export function useHall(game:GameRoom){
    const alarm=profile?.refillAt?window.setTimeout(refresh,Math.max(500,profile.refillAt-Date.now()+120)):0;
    return ()=>{clearInterval(id);clearTimeout(alarm)};
  },[room,profile?.refillAt,game.status]);
- return {room,party,people,transferCount,me:people.find(p=>p.id===room?.sessionId),busy,busyMessage,error,profile,notice,chessRoomId,setChessRoomId,enter,exit,tell,
- visit:(s:Station)=>{
-  if(!room||visitTimer.current||atTable.current)return;
-  setNotice("");setBusyMessage("Installation à la table…");setBusy(true);
+ return {room,admin,party,people,transferCount,me:people.find(p=>p.id===room?.sessionId),busy,busyMessage,error,profile,notice,chessRoomId,setChessRoomId,enter,logout,tell,
+ visit:(s:Station,watch=false)=>{
+  if(!room)return tell(tr("Connexion au salon en cours."));
+  if(visitTimer.current)return tell(tr("Installation à la table en cours."));
+  if(atTable.current)return tell(tr("Retour au salon en cours. Réessaie avec E."));
+  setNotice("");setBusyMessage(tr("Installation à la table…"));setBusy(true);
   visitTimer.current=window.setTimeout(()=>{
-    finishVisit();room.send("back");tell("La table ne répond pas. Réessaie avec E.");
+    finishVisit();room.send("back");tell(tr("La table ne répond pas. Réessaie avec E."));
   },8000);
-  room.send("visit",s.id);
+  room.send("visit","game" in s ? {game:s.game,number:s.number,watch} : {game:s.id});
  },
  trade:(place:string,action:string,value:unknown)=>room?.send("trade",{place,action,value}),
  transfer:(to:string,amount:number)=>{
   if(!room||busy||transferring.current)return;
   transferring.current=true;
-  setBusyMessage("Transfert en cours…");setBusy(true);room.send("transfer",{to,amount});
+  setBusyMessage(tr("Transfert en cours…"));setBusy(true);room.send("transfer",{to,amount});
  }}
 }
 export type HallState=ReturnType<typeof useHall>;

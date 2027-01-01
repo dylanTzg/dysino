@@ -39,7 +39,8 @@ export const modes = {
 export type Mode = keyof typeof modes;
 export type Game = Exclude<Mode, "party">;
 export const series: Game[] = ["bomb", "chairs", "bird", "lava", "fight"];
-export const colors = ["#54efcd", "#ff88bf", "#ffd16a", "#99b9ff", "#d89bff"];
+export const colors = ["#54efcd", "#ff88bf", "#ffd16a", "#99b9ff", "#d89bff", "#ff9961", "#83e5ff"];
+export const partyCapacity=colors.length;
 export const gates = [
   { x: 4, z: 3 },
   { x: 4, z: -3 },
@@ -107,6 +108,7 @@ export type PartyState = {
   carrier: string;
   bird: Point;
   signal: string;
+  countdown?: number;
   label: string;
   radius: number;
   objects: number[];

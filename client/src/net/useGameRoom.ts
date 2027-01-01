@@ -1,9 +1,10 @@
+import { tr } from "../i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRoom, useRoomState } from "@colyseus/react";
 import type { Room } from "@colyseus/sdk";
 import type {
   Card,
-  CasinoGame,
+
   RouletteSnapshot,
   Wager,
   ClientHand,
@@ -14,7 +15,7 @@ import type {
   SideBetKind,
 } from "@blackjack/shared";
 import {
-  guestKey,
+  type Access,
   clearReconnectInfo,
   gameClient,
   loadReconnectInfo,
@@ -23,8 +24,8 @@ import {
 
 type JoinIntent =
   | { mode: "idle" }
-  | { mode: "create"; game: CasinoGame; name: string }
-  | { mode: "join"; name: string; code: string }
+
+  | { mode: "join"; name: string; access: Access }
   | { mode: "reconnect" };
 
 export type ConnectionStatus = "idle" | "connecting" | "joined" | "error";
@@ -35,11 +36,12 @@ export interface GameRoom {
   error: string | null;
   snapshot: ClientState | null;
   selfId: string;
+  watching:boolean;
   tableCode: string;
   roulette: RouletteSnapshot | null;
   sendRoulette: (action: Wager | "clear" | "undo") => void;
-  create: (name: string, game: CasinoGame) => void;
-  join: (code: string, name: string) => void;
+  resume: (name:string)=>void;
+  join: (access:Access, name: string) => void;
   leave: () => void;
   sendFollow: (target: string, amount: number) => void;
   sendBet: (amount: number) => void;
@@ -145,6 +147,7 @@ function normalizeSnapshot(raw: any): ClientState | null {
     };
   }
   return {
+    minBet: Number(raw.minBet) || undefined,
     phase: (raw.phase ?? "betting") as RoomPhase,
     round: Number(raw.round ?? 0),
     activePlayerId: typeof raw.activePlayerId === "string" ? raw.activePlayerId : "",
@@ -158,25 +161,23 @@ function normalizeSnapshot(raw: any): ClientState | null {
 }
 
 /**
- * Branche la table : création, rejoindre par code, reconnexion automatique
+ * Accès à la table par invitation à usage unique et reconnexion automatique
  * (jeton persisté dans sessionStorage pour survivre à un rechargement).
  */
 export function useGameRoom(): GameRoom {
   const stored = useMemo(() => loadReconnectInfo(), []);
-  const [intent, setIntent] = useState<JoinIntent>(() =>
-    stored ? { mode: "reconnect" } : { mode: "idle" },
-  );
+  const [intent,setIntent]=useState<JoinIntent>({mode:"idle"});
   const [lastError, setLastError] = useState<string | null>(null);
+  const watching=intent.mode==="join"?!!intent.access.watch:intent.mode==="reconnect"&&!!stored?.watch;
+  const tableNumber=intent.mode==="join"?intent.access.number:stored?.number;
   const nameRef = useRef(stored?.name ?? "");
+  // Invalide le filet de sécurité de leave() dès qu'une nouvelle session démarre.
+  const sessionToken = useRef(0);
 
   const connect = useCallback((): Promise<Room<any, any>> => {
-    if (intent.mode === "create") {
-      nameRef.current = intent.name;
-      return gameClient.create(intent.game, { name: intent.name, wallet: guestKey });
-    }
     if (intent.mode === "join") {
       nameRef.current = intent.name;
-      return gameClient.joinById(intent.code, { name: intent.name, wallet: guestKey });
+      return gameClient.joinById(intent.access.id, {ticket:intent.access.ticket});
     }
     // mode "reconnect" : stored est garanti présent par connectOrNull.
     return gameClient.reconnect(stored!.token);
@@ -191,7 +192,7 @@ export function useGameRoom(): GameRoom {
   // Persiste le jeton de reconnexion dès que la room est jointe.
   useEffect(() => {
     if (!room) return;
-    saveReconnectInfo({ token: room.reconnectionToken, name: nameRef.current });
+    saveReconnectInfo({ token: room.reconnectionToken, name: nameRef.current,watch:watching,number:tableNumber });
   }, [room]);
 
   // Réarmer aussi une entrée refusée, pour pouvoir retenter la même table.
@@ -224,21 +225,29 @@ export function useGameRoom(): GameRoom {
   }, [raw]);
   const snapshot = useMemo(() => (roulette ? null : normalizeSnapshot(raw)), [raw, roulette]);
 
-  const create = useCallback((name: string, game: CasinoGame) => {
+  const resume=(name:string)=>{
+    sessionToken.current++;
+    if(stored?.name===name)setIntent({mode:"reconnect"});
+    else clearReconnectInfo();
+  };
+  const join=(access:Access,name:string)=>{
+    sessionToken.current++;
     setLastError(null);
-    setIntent({ mode: "create", name, game });
-  }, []);
-
-  const join = useCallback((code: string, name: string) => {
-    setLastError(null);
-    setIntent({ mode: "join", name, code: code.trim() });
-  }, []);
+    setIntent({mode:"join",name,access});
+  };
 
   const leave = useCallback(() => {
     clearReconnectInfo();
-    // Attendre onLeave avant d'autoriser une nouvelle entrée avec ce portefeuille.
-    if (room) void room.leave();
-    else setIntent({ mode: "idle" });
+    if (room) {
+      void room.leave();
+      // Filet de sécurité : sur une connexion morte, l'événement onLeave peut ne
+      // jamais arriver et laisser l'utilisateur bloqué sur la table. On force la
+      // sortie après un court délai, sauf si une nouvelle session a démarré.
+      const token = ++sessionToken.current;
+      window.setTimeout(() => {
+        if (sessionToken.current === token) setIntent({ mode: "idle" });
+      }, 2000);
+    } else setIntent({ mode: "idle" });
   }, [room]);
 
   const sendBet = useCallback(
@@ -278,8 +287,9 @@ export function useGameRoom(): GameRoom {
     roulette,
     sendRoulette: (action) => room?.send("roulette", action),
     selfId: room?.sessionId ?? "",
-    tableCode: room?.roomId ?? "",
-    create,
+    watching,
+    tableCode: tableNumber===2 ? tr("Table VIP") : tr("Table standard"),
+    resume,
     join,
     leave,
     sendFollow: (target, amount) => room?.send("follow", { target, amount }),

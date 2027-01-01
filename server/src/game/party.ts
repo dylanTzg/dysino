@@ -1,5 +1,6 @@
 import {
   modes,
+  partyCapacity,
   series,
   seats,
   gates,
@@ -91,6 +92,7 @@ export class Party {
   private effect = "";
   private lastInput = new Map<string, number>();
   private next = 0;
+  private jumps=new Map<string,number>();
   private startCount = 0;
   private roles = new Map<string, string>();
   constructor(private pay: (id: string, n: number) => boolean = () => false) {}
@@ -104,16 +106,21 @@ export class Party {
     return this.s.game === "spy" || this.s.game === "court";
   }
   join(v: Visitor) {
-    if (this.s.phase !== "lobby" || this.s.players.some((p) => p.id === v.id)) return false;
-    this.s.players.push(makePlayer(v));
+    if (this.s.phase !== "lobby" || this.s.players.length>=partyCapacity || this.s.players.some((p) => p.id === v.id)) return false;
+    // Le numéro de place du salon peut dépasser le nombre de couleurs de l’arène.
+    let seat=v.seat%partyCapacity;
+    while(this.s.players.some(p=>p.seat===seat)) seat=(seat+1)%partyCapacity;
+    this.s.players.push(makePlayer({...v,seat}));
     return true;
   }
   leave(id: string) {
     const s = this.s;
     this.input.delete(id);
     this.lastInput.delete(id);
+    this.jumps.delete(id);
     const leaver = s.players.find((p) => p.id === id);
-    if (leaver) this.release(leaver);
+    if (!leaver)return;
+    this.release(leaver);
     s.players = s.players.filter((p) => p.id !== id);
     if (!this.humans.length) {
       s.players = [];
@@ -123,13 +130,14 @@ export class Party {
       return;
     }
     if (s.phase === "lobby" || s.phase === "done") return;
+    if(s.game==="bar"){s.goal=Math.max(s.served,4+s.players.length*2);return}
     if (this.social || s.players.length < 2) {
       s.phase = "done";
       s.label = "Partie interrompue · un joueur est parti";
       return;
     }
     if (s.carrier === id) s.carrier = s.game === "bomb" ? (this.active[0]?.id ?? "") : "";
-    if (s.game === "chairs" && s.phase === "play") this.resetChairs();
+    if (s.game === "chairs" && (s.phase === "play" || s.phase==="ready") && !leaver.out) this.resetChairs();
   }
   view(id: string) {
     return { ...this.s, role: this.roles.get(id) ?? "", voted: this.votes.has(id) };
@@ -159,7 +167,7 @@ export class Party {
                   {
                     id: "bot" + i,
                     name: i === 1 ? "Gérard" : "La Frite",
-                    seat: (p.seat + i) % 5,
+                    seat: (p.seat + i) % partyCapacity,
                     skin: i === 1 ? "jade" : "goldtn",
                     extra: "",
                   },
@@ -186,7 +194,14 @@ export class Party {
         this.votes.set(id, d.value);
       return;
     }
-    if (s.phase !== "play" || p.out) return;
+    if(s.phase==="ready" && !this.social && d.type==="input"){
+      if([d.x,d.z].every(v=>Number.isFinite(v)&&Math.abs(v)<=1)){
+        this.input.set(id,{...idle(),x:d.x,z:d.z});
+        this.lastInput.set(id,0);
+      }
+      return;
+    }
+    if (s.phase !== "play" || p.out || (s.game==="chairs"&&p.carry>=0)) return;
     if (this.social) {
       if (d.type === "line" && typeof d.text === "string" && !p.line)
         p.line = d.text.trim().slice(0, 150);
@@ -206,9 +221,13 @@ export class Party {
   private resetChairs() {
     const s = this.s;
     s.signal = "Danse";
+    s.countdown=undefined;
     this.timer = 3 + Math.random() * 3;
     s.objects = seats(Math.max(0, this.active.length - 1)).map(() => -1);
-    this.active.forEach((p) => {
+    this.active.forEach((p,i) => {
+      const a=i*Math.PI*2/this.active.length;
+      Object.assign(p,{x:3.3*Math.cos(a),z:3.3*Math.sin(a),y:0,vx:0,vy:0,vz:0,cool:0,stun:0});
+      this.input.delete(p.id);this.jumps.delete(p.id);
       p.carry = -1;
     });
   }
@@ -218,10 +237,13 @@ export class Party {
     this.roles.clear();
     this.votes.clear();
     this.input.clear();
+    this.lastInput.clear();
+    this.jumps.clear();
     Object.assign(s, {
       phase: "ready",
       remaining: 3,
       elapsed: 0,
+      countdown:undefined,
       label: "",
       signal: "",
       carrier: "",
@@ -233,7 +255,7 @@ export class Party {
       bird: { ...origin },
     });
     this.lock = 0;
-    this.next = 6;
+    this.next = 8;
     this.timer = 5 + Math.random() * 5;
     s.players.forEach((p, i) => {
       const a = (2 * Math.PI * i) / s.players.length;
@@ -255,7 +277,13 @@ export class Party {
     const chosen = pick(s.players);
     if (s.game === "bomb") s.carrier = chosen.id;
     if (s.game === "chairs") this.resetChairs();
-    if (s.game === "lava") s.objects = stools.map((_, i) => i);
+    if (s.game === "lava") {
+      s.objects = stools.map((_, i) => i);
+      for(let i=s.objects.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [s.objects[i],s.objects[j]]=[s.objects[j],s.objects[i]];
+      }
+    }
     if (s.game === "sun") {
       s.signal = "Vert";
       this.timer = 1.5;
@@ -370,7 +398,10 @@ export class Party {
     const rival =
       this.active.filter((q) => q !== p).sort((a, b) => dist(p, a) - dist(p, b))[0] ?? origin;
     let target: Point = rival;
-    if (s.game === "bomb" && s.carrier !== p.id) target = { x: -rival.x, z: -rival.z };
+    if (s.game === "bomb" && s.carrier !== p.id){
+      const danger=s.players.find(q=>q.id===s.carrier)??rival;
+      target={x:-danger.x+Math.sin(s.elapsed+p.seat),z:-danger.z+Math.cos(s.elapsed+p.seat)};
+    }
     if (s.game === "race") target = gates[p.score % 4];
     if (s.game === "bird")
       target =
@@ -379,18 +410,18 @@ export class Party {
           : (s.players.find((q) => q.id === s.carrier) ?? s.bird);
     if (s.game === "sun") target = s.signal === "Vert" ? { x: p.x, z: -5 } : p;
     if (s.game === "lava")
-      target = s.objects.map((i) => stools[i]).sort((a, b) => dist(a, p) - dist(b, p))[0] ?? origin;
+      target = s.objects.slice(s.objects.length>1&&this.next-s.elapsed<1.6?1:0).map((i) => stools[i]).sort((a, b) => dist(a, p) - dist(b, p))[0] ?? origin;
     if (s.game === "chairs")
       target =
         s.signal === "STOP"
-          ? (seats(s.objects.length).find((_, i) => s.objects[i] < 0) ?? origin)
+          ? (seats(s.objects.length).filter((_, i) => s.objects[i] < 0).sort((a,b)=>dist(p,a)-dist(p,b))[0] ?? origin)
           : { x: 3 * Math.cos(s.elapsed + p.seat), z: 3 * Math.sin(s.elapsed + p.seat) };
     const d = Math.max(1, dist(p, target));
     return {
       x: (0.74 * (target.x - p.x)) / d,
       z: (0.74 * (target.z - p.z)) / d,
       grab: false,
-      jump: (s.game === "lava" && p.y < 0.3) || (!!p.heldBy && p.hold < 0.68),
+      jump: (s.game === "lava" && (p.y < 0.3 || dist(target,p)>1.1)) || (s.game==="race"&&peels.some(b=>dist(p,b)<1.55)) || (!!p.heldBy && p.hold < 0.68),
       action: s.game === "fight" && d < 1.6,
     };
   }
@@ -438,6 +469,7 @@ export class Party {
       u.jump = u.action = u.grab = false;
       return;
     }
+    if(u.jump)this.jumps.set(p.id,s.elapsed+.15);
     if (!p.stun) {
       const grip = g === "race" ? 3.2 : p.y > 0.1 && !platform() ? 3 : 10;
       const speed = g === "fight" && p.carry >= 0 ? 2.45 : g === "race" ? 6.8 : g === "sun" ? 3.4 : 5;
@@ -448,7 +480,10 @@ export class Party {
         p.vy = 5;
         p.stun = 0.48;
       } else {
-        if (u.jump && p.vy === 0 && (p.y === 0 || platform())) p.vy = 7.6;
+        if ((this.jumps.get(p.id)??-1)>=s.elapsed && p.vy === 0 && (p.y === 0 || platform())) {
+          p.vy=7.6;
+          this.jumps.delete(p.id);
+        }
         if (g === "fight" && u.grab && !p.cool) {
           const lifted = live.find((q) => q.heldBy === p.id);
           if (lifted) {
@@ -479,10 +514,11 @@ export class Party {
         } else if (u.action && p.cool === 0 && (g !== "fight" || p.carry < 0)) {
           p.cool = g === "race" ? 2.2 : 0.88;
           const q = live
-            .filter((q) => q !== p && dist(p, q) < 1.76 && Math.abs(q.y - p.y) < 1.2)
+            .filter((q) => q !== p && !q.heldBy && (g!=="chairs" || q.carry<0) && dist(p, q) < 1.76 && Math.abs(q.y - p.y) < 1.2)
             .sort((a, b) => dist(p, a) - dist(p, b))[0];
           if (g === "bar") {
             const i = stationsBar.findIndex((b) => dist(p, b) < 1.42);
+            p.cool=i<0||i===3&&p.carry<0?0:.24;
             if (i >= 0 && i < 3) p.carry = i;
             if (i === 3 && p.carry >= 0) {
               if (p.carry === s.order) {
@@ -492,7 +528,8 @@ export class Party {
               } else p.stun = 0.65;
               p.carry = -1;
             }
-          } else if (q && g !== "race" && g !== "sun" && q.carry < 0) {
+          } else if (q && g !== "race" && g !== "sun" && (q.carry < 0 || g==="fight")) {
+            if(g==="fight"&&q.carry>=0)this.release(q);
             const force = (g === "fight" ? 12 : 7) / Math.max(0.15, dist(p, q));
             q.vx = (q.x - p.x) * force;
             q.vz = (q.z - p.z) * force;
@@ -503,10 +540,11 @@ export class Party {
           } else if (mag > 0.1) {
             p.vx += x * 8;
             p.vz += z * 8;
-          }
+          } else p.cool=0;
         }
       }
     }
+    if(g==="sun"&&s.signal==="Rouge"&&!p.stun){p.vx=0;p.vz=0}
     u.jump = u.action = u.grab = false;
     p.x += p.vx * dt;
     p.z += p.vz * dt;
@@ -602,6 +640,8 @@ export class Party {
     }
     s.elapsed += dt;
     this.timer -= dt;
+    s.countdown=g==="bomb" || (g==="chairs"&&s.signal==="STOP")?Math.max(0,this.timer):
+      g==="lava"&&s.objects.length>1?Math.max(0,(s.elapsed<5?5:this.next)-s.elapsed):undefined;
     this.lock -= dt;
     this.fall();
     const live = this.active;
@@ -615,11 +655,13 @@ export class Party {
       if (s.elapsed >= this.next && s.objects.length > 1) {
         s.objects.shift();
         this.next += 4;
+        s.countdown=s.objects.length>1?4:undefined;
       }
     }
     if (g === "chairs" && this.timer <= 0 && s.signal === "Danse") {
       s.signal = "STOP";
       this.timer = 5;
+      s.countdown=5;
     }
     for (const p of live) if (g !== "chairs" || p.carry < 0) this.move(p, live);
     if (g === "fight")
@@ -668,7 +710,7 @@ export class Party {
         }
         if (s.signal === "STOP" && p.carry < 0) {
           const i = seats(s.objects.length).findIndex((a, i) => s.objects[i] < 0 && dist(a, p) < 0.81);
-          if (i >= 0) {
+          if (i >= 0 && p.y<.85 && p.vy<=0 && !p.stun) {
             p.carry = i;
             s.objects[i] = p.seat;
             Object.assign(p, seats(s.objects.length)[i], { vx: 0, vz: 0, y: 0.3, vy: 0 });
@@ -684,7 +726,9 @@ export class Party {
         const victim = live.find((q) => q.id === s.carrier);
         if (victim) this.eliminate(victim);
         s.carrier = pick(this.active)?.id ?? "";
+        this.lock=.85;
         this.timer = 5 + Math.random() * 5;
+        s.countdown=this.timer;
       }
     }
     if (g === "chairs" && s.signal === "STOP" && (this.timer <= 0 || s.objects.every((x) => x >= 0))) {
@@ -692,7 +736,7 @@ export class Party {
         .filter((p) => p.carry < 0)
         .sort((a, b) => dist(b, origin) - dist(a, origin))[0];
       if (loser) this.eliminate(loser);
-      this.resetChairs();
+      if(this.active.length>1)this.resetChairs();
     }
     if (g === "bird") {
       const holder = live.find((p) => p.id === s.carrier);

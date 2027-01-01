@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import {Studio} from "./Studio";
 import { useDealerHand } from "../ui/useDealerHand";
 import { reactionFor } from "./Character";
@@ -6,7 +7,7 @@ import * as THREE from "three";
 import { Canvas, useThree } from "@react-three/fiber";
 import { ContactShadows, OrbitControls, PerformanceMonitor } from "@react-three/drei";
 import type { ClientState } from "@blackjack/shared";
-import { handValue } from "@blackjack/shared";
+import { handValue, VIP_BLACKJACK_MIN } from "@blackjack/shared";
 import Table from "./Table";
 import TableDetails from "./TableDetails";
 import Ambiance from "./Ambiance";
@@ -51,6 +52,7 @@ function ResponsiveCamera() {
 
 export default function GameCanvas({ snapshot, selfId }: Props) {
   const [degraded, setDegraded] = useState(false);
+  const vip = snapshot.minBet === VIP_BLACKJACK_MIN;
 
   const players = useMemo(() => Object.values(snapshot.players), [snapshot.players]);
   const seats = useMemo(
@@ -82,31 +84,31 @@ export default function GameCanvas({ snapshot, selfId }: Props) {
   const dealerMessage = useMemo(() => {
     switch (snapshot.phase) {
       case "betting":
-        return "Placez vos mises !";
+        return tr("Placez vos mises !");
       case "playing": {
         const active = snapshot.players[snapshot.activePlayerId];
-        return active ? `À toi, ${active.name} !` : "Distribution…";
+        return active ? `${tr("À toi,")} ${active.name} !` : tr("Distribution…");
       }
       case "dealer":
-        return "Même ma moustache tremble…";
+        return tr("Même ma moustache tremble…");
       default: {
         const dealerTotal = handValue(snapshot.dealerCards).total;
         if (snapshot.dealerCards.length === 2 && dealerTotal === 21) {
-          return "Blackjack pour la maison !";
+          return tr("Blackjack pour la maison !");
         }
-        if (dealerTotal > 21) return "J’ai glissé sur le 21 !";
+        if (dealerTotal > 21) return tr("J’ai glissé sur le 21 !");
         const anyBlackjack = Object.values(snapshot.players).some((p) =>
           p.hands.some((hand) => hand.result === "blackjack"),
         );
-        if (anyBlackjack) return "21 ! Chapeau bas !";
+        if (anyBlackjack) return tr("21 ! Chapeau bas !");
         const mine = snapshot.players[selfId];
         const mineBet = mine?.hands.reduce((total, hand) => total + hand.bet, 0) ?? 0;
-        if (!mine || (!mineBet && !mine.follow)) return "Les jeux sont faits !";
+        if (!mine || (!mineBet && !mine.follow)) return tr("Les jeux sont faits !");
         const net = mine.payout + mine.sidePayout + (mine.follow?.payout ?? 0);
-        if (net > 0) return "Bien joué !";
-        if (net < 0) return "La maison gagne.";
-        if (mine.follow || mine.sidePayout || mine.hands.length > 1) return "Pile à l’équilibre !";
-        return "Égalité, mise remboursée.";
+        if (net > 0) return tr("Bien joué !");
+        if (net < 0) return tr("La maison gagne.");
+        if (mine.follow || mine.sidePayout || mine.hands.length > 1) return tr("Pile à l’équilibre !");
+        return tr("Égalité, mise remboursée.");
       }
     }
   }, [snapshot, selfId]);
@@ -157,8 +159,8 @@ export default function GameCanvas({ snapshot, selfId }: Props) {
       <Studio power={.23}/>
 
       {/* Décor */}
-      <Ambiance />
-      <Table />
+      <Ambiance title={vip?"BLACKJACK VIP":undefined}/>
+      <Table vip={vip}/>
       <TableDetails />
 
       {/* Croupier personnage + ses cartes et son sabot */}
@@ -187,6 +189,7 @@ export default function GameCanvas({ snapshot, selfId }: Props) {
           <group key={p.id}>
             <PlayerSeat
               player={p}
+              vip={vip}
               seatIndex={seat}
               selfId={selfId}
               isActive={isActive}
@@ -205,6 +208,7 @@ export default function GameCanvas({ snapshot, selfId }: Props) {
               }
               seatIndex={seat}
               appearanceSeat={p.seat}
+              showName={p.id !== selfId}
               isActive={isActive}
               turnMarker
               connected={p.connected}

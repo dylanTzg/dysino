@@ -203,3 +203,6 @@ button:enabled {cursor:pointer}
  .lobby .salon{position:relative}
  .lobby .salon::before{content:"◆";color:#ffdc91;position:absolute;top:-11px;left:25%;width:50%;text-align:center;line-height:20px;background:linear-gradient(90deg,transparent,#ecb967 40%,transparent 40% 60%,#ecb967 60%,transparent) center/100% 1px no-repeat}
 }
+
+.salon label.account-check{display:flex;align-items:center;gap:8px;cursor:pointer;text-transform:none;letter-spacing:normal}
+.salon .account-check input{width:16px;height:16px;flex:none;accent-color:#e5af60}

@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 ﻿import { Client } from "@colyseus/sdk";
 
 // Par défaut, le serveur de jeu est joint sur le même hôte que la page :
@@ -8,10 +9,7 @@ endpoint.protocol = location.protocol === "https:" ? "wss:" : "ws:";
 if (import.meta.env.DEV) endpoint.port = "2567";
 const url = import.meta.env.VITE_COLYSEUS_URL || endpoint.origin;
 
-export const shareLink = !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
-export function invitation(code: string) {
-  return shareLink ? location.origin + "/?table=" + encodeURIComponent(code) : code;
-}
+export const invitation=()=>location.origin+"/";
 
 /** Client Colyseus partagé par toute l'application. */
 export const gameClient = new Client(url);
@@ -20,6 +18,8 @@ const STORAGE_KEY = "blackjack3d.reconnect";
 
 export interface ReconnectInfo {
   token: string;
+  watch?:boolean;
+  number?:number;
   name: string;
 }
 
@@ -49,26 +49,15 @@ export function clearReconnectInfo(): void {
   }
 }
 
-// Clé d'invité locale. Seul le serveur enregistre et règle les jetons.
-export const guestKey = (() => {
-  const storage = "dysino.guest";
-  const fresh = Array.from(crypto.getRandomValues(new Uint8Array(32)), (n) =>
-    n.toString(16).padStart(2, "0"),
-  ).join("");
-  try {
-    const saved = localStorage.getItem(storage);
-    if (saved && /^[a-f0-9]{64}$/.test(saved)) return saved;
-    localStorage.setItem(storage, fresh);
-  } catch {
-    /* En navigation restreinte, la clé reste en mémoire. */
-  }
-  return fresh;
-})();
-export async function fetchBalance(): Promise<{ chips: number; cash?: number; refillAt: number }> {
-  const response = await fetch(url.replace(/^ws/, "http").replace(/\/$/, "") + "/balance", {
-    headers: { Authorization: "Bearer " + guestKey },
-    cache: "no-store",
-  });
-  if (!response.ok) throw new Error("Solde indisponible");
-  return response.json();
+export interface Access {id:string; ticket:string; number?:number; watch?:boolean}
+export type Login = {name:string; password:string; register:boolean; remember:boolean; migrate:boolean};
+export async function account(form?:Login|"logout"):Promise<Access & {name:string;admin:boolean}>{
+  const action=!form?"session":form==="logout"?"logout":form.register?"register":"login";
+  const data=typeof form==="object"?{...form,guest:form.migrate?localStorage.getItem("dysino.guest"):undefined}:{};
+  const response=await fetch("/api/"+action,{method:"POST",headers:{"Content-Type":"application/json","X-Dysino":"1"},body:JSON.stringify(data)});
+  const result=await response.json();
+  if(action==="session"&&!result.name&&response.ok)throw Error(tr("Connexion requise"));
+  if(!response.ok)throw Error(result.error||tr("Connexion impossible"));
+  if(action==="register"&&typeof form==="object"&&form.migrate)localStorage.removeItem("dysino.guest");
+  return result;
 }

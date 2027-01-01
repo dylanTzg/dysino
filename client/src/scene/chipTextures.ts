@@ -1,3 +1,4 @@
+import { chipValues } from "../chipValues";
 import * as THREE from "three";
 
 /**
@@ -8,6 +9,7 @@ import * as THREE from "three";
 interface ChipTextures {
   top: THREE.CanvasTexture;
   side: THREE.CanvasTexture;
+  reusable: boolean;
 }
 
 const cache = new Map<string, ChipTextures>();
@@ -74,7 +76,8 @@ export function chipTextures(color: string, label: string): ChipTextures {
   const sideTexture = new THREE.CanvasTexture(side);
   sideTexture.colorSpace = THREE.SRGBColorSpace;
   sideTexture.anisotropy = 4;
-  const result = { top: topTexture, side: sideTexture };
-  cache.set(key, result);
+  const reusable = chipValues.some(d => d.color === color && String(d.value) === label);
+  const result = { top: topTexture, side: sideTexture, reusable };
+  if (reusable) cache.set(key, result);
   return result;
 }

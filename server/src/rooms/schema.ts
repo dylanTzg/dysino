@@ -63,6 +63,7 @@ export type PlayerState = SchemaType<typeof PlayerState>;
 
 export const BlackjackState = schema(
   {
+    minBet: t.number(),
     phase: t.string(),
     round: t.number(),
     activePlayerId: t.string(),

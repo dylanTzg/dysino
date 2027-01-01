@@ -8,6 +8,7 @@ export type Controls={
  position:Point;
  yaw:number;
  target:Station|null;
+ interactOnArrival?:boolean;
  destination:Point|null;
 };
 
